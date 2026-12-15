@@ -120,6 +120,45 @@
       "reproducibleChecked": 20,
       "unsolvableMaps": 0,
       "errors": []
+    },
+    {
+      "kind": "dice",
+      "difficulty": "easy",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 60,
+      "losses": 0,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "dice",
+      "difficulty": "normal",
+      "seeds": 100,
+      "finished": 100,
+      "wins": 66,
+      "losses": 34,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "dice",
+      "difficulty": "hard",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 9,
+      "losses": 51,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
     }
   ],
   "presetOk": 15,
@@ -152,7 +191,15 @@
     {
       "name": "网格钥匙不足",
       "ok": true
+    },
+    {
+      "name": "骰子轮数过低",
+      "ok": true
+    },
+    {
+      "name": "骰子敌方侵略性越界",
+      "ok": true
     }
   ],
-  "generatedAt": "2026-10-31T15:38:13.557Z"
+  "generatedAt": "2026-12-15T19:10:13.376Z"
 }

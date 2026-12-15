@@ -6,11 +6,24 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "simulate": "tsx scripts/simulate.ts",
-    "simulate:report": "tsx scripts/simulate.ts --report"
+    "simulate:report": "tsx scripts/simulate.ts --report",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:lines": "node scripts/check-lines.mjs",
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs --output-type err",
+    "check:bundle": "size-limit",
+    "privacy": "node scripts/privacy-scan.mjs",
+    "gate": "npm run privacy && npm run lint && npm run format:check && npm run check:lines && npm run check:arch && npm run typecheck",
+    "test:unit": "vitest run --coverage",
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test",
+    "verify": "npm run gate && npm run test:unit && npm run build && npm run check:bundle && npm run test:e2e",
+    "browser:install": "playwright install chromium"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -18,12 +31,23 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.0",
+    "@size-limit/file": "^14.3.0",
     "@types/node": "^26.6.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "^2.1.9",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^9.39.4",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "size-limit": "^14.3.0",
     "tsx": "^4.19.0",
     "typescript": "~5.5.4",
+    "typescript-eslint": "^8.76.0",
     "vite": "^5.4.8",
     "vitest": "^2.1.1"
   }

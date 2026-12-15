@@ -3,15 +3,15 @@
  * 三种内核的配置全部是纯数据，引用内容池白名单 id，效果由引擎解释。
  * 任何来源(离线解析/AI增强/手动编辑/导入)的配置都必须通过这里的校验才能进入引擎。
  */
-import { z } from 'zod'
-import { clamp } from './rng'
+import { z } from 'zod';
+import { clamp } from './rng';
 
-export const GameKind = z.enum(['card', 'build', 'grid'])
-export type GameKind = z.infer<typeof GameKind>
-export const Difficulty = z.enum(['easy', 'normal', 'hard'])
-export type Difficulty = z.infer<typeof Difficulty>
+export const GameKind = z.enum(['card', 'build', 'grid', 'dice']);
+export type GameKind = z.infer<typeof GameKind>;
+export const Difficulty = z.enum(['easy', 'normal', 'hard']);
+export type Difficulty = z.infer<typeof Difficulty>;
 
-const int = (min: number, max: number) => z.number().int().min(min).max(max)
+const int = (min: number, max: number) => z.number().int().min(min).max(max);
 
 /* ---------- 公共头 ---------- */
 const Meta = z.object({
@@ -25,7 +25,7 @@ const Meta = z.object({
   description: z.string().max(600),
   parsedFrom: z.string().max(500).optional(),
   notes: z.array(z.string().max(200)).max(12).optional(),
-})
+});
 
 /* ---------- 内核A：卡牌构筑 ---------- */
 export const CardEffect = z.discriminatedUnion('kind', [
@@ -43,11 +43,15 @@ export const CardEffect = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('poisonAll'), value: int(0, 9) }),
   z.object({ kind: z.literal('weakAll'), value: int(0, 4) }),
   z.object({ kind: z.literal('vulnerableAll'), value: int(0, 4) }),
-])
-export type CardEffect = z.infer<typeof CardEffect>
+]);
+export type CardEffect = z.infer<typeof CardEffect>;
 
 const CardDef = z.object({
-  id: z.string().min(1).max(32).regex(/^[a-z0-9_.-]+$/),
+  id: z
+    .string()
+    .min(1)
+    .max(32)
+    .regex(/^[a-z0-9_.-]+$/),
   name: z.string().min(1).max(12),
   type: z.enum(['attack', 'skill', 'power']),
   cost: int(0, 5),
@@ -56,7 +60,7 @@ const CardDef = z.object({
   effects: z.array(CardEffect).min(1).max(4),
   art: z.string().max(4).optional(),
   exhaust: z.boolean().optional(),
-})
+});
 
 const EnemyAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('attack'), value: int(0, 60) }),
@@ -65,8 +69,8 @@ const EnemyAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('buff'), value: int(1, 5) }),
   z.object({ kind: z.literal('debuff'), stat: z.enum(['weak', 'vulnerable']), value: int(1, 4) }),
   z.object({ kind: z.literal('heal'), value: int(1, 20) }),
-])
-export type EnemyAction = z.infer<typeof EnemyAction>
+]);
+export type EnemyAction = z.infer<typeof EnemyAction>;
 
 const EnemySpec = z.object({
   id: z.string().min(1).max(32),
@@ -74,17 +78,17 @@ const EnemySpec = z.object({
   hp: int(5, 220),
   pattern: z.array(EnemyAction).min(1).max(6),
   art: z.string().max(4).optional(),
-})
-export type EnemySpec = z.infer<typeof EnemySpec>
+});
+export type EnemySpec = z.infer<typeof EnemySpec>;
 
 const Encounter = z.object({
   tier: z.enum(['normal', 'elite', 'boss']),
   enemies: z.array(EnemySpec).min(1).max(3),
-})
+});
 
-const CardRef = z.object({ id: z.string().min(1).max(32), count: int(1, 6) })
-export const PerkId = z.enum(['lifesteal', 'regen', 'thorns', 'berserk', 'fortify', 'insight'])
-export type PerkId = z.infer<typeof PerkId>
+const CardRef = z.object({ id: z.string().min(1).max(32), count: int(1, 6) });
+export const PerkId = z.enum(['lifesteal', 'regen', 'thorns', 'berserk', 'fortify', 'insight']);
+export type PerkId = z.infer<typeof PerkId>;
 
 const CardConfigData = Meta.extend({
   kind: z.literal('card'),
@@ -104,32 +108,35 @@ const CardConfigData = Meta.extend({
   startDeck: z.array(CardRef).min(2).max(10),
   cardPool: z.array(CardRef).min(3).max(12),
   cards: z.array(CardDef).min(3).max(40),
-})
-export type CardConfig = z.infer<typeof CardConfigData>
+});
+export type CardConfig = z.infer<typeof CardConfigData>;
 
 /* ---------- 内核B：回合制经营 ---------- */
-export const ResKey = z.enum(['gold', 'food', 'materials', 'prosperity', 'pop'])
-export type ResKey = z.infer<typeof ResKey>
+export const ResKey = z.enum(['gold', 'food', 'materials', 'prosperity', 'pop']);
+export type ResKey = z.infer<typeof ResKey>;
 const ResDelta = z.object({
   gold: int(-99, 99).optional(),
   food: int(-99, 99).optional(),
   materials: int(-99, 99).optional(),
   prosperity: int(-99, 99).optional(),
   pop: int(-99, 99).optional(),
-})
+});
 
 const BuildingSpec = z.object({
   id: z.string().min(1).max(32),
   name: z.string().min(1).max(12),
   art: z.string().max(4).optional(),
   text: z.string().max(60),
-  cost: ResDelta.refine(c => Object.keys(c).length > 0, '建筑必须有成本'),
+  cost: ResDelta.refine((c) => Object.keys(c).length > 0, '建筑必须有成本'),
   output: ResDelta,
-  upkeep: z.object({ gold: int(0, 9).optional(), food: int(0, 9).optional() }).partial().optional(),
+  upkeep: z
+    .object({ gold: int(0, 9).optional(), food: int(0, 9).optional() })
+    .partial()
+    .optional(),
   workers: int(0, 3),
   maxCount: int(1, 8),
-})
-export type BuildingSpec = z.infer<typeof BuildingSpec>
+});
+export type BuildingSpec = z.infer<typeof BuildingSpec>;
 
 const EventOption = z.object({
   label: z.string().min(1).max(20),
@@ -139,7 +146,7 @@ const EventOption = z.object({
   riskChance: z.number().min(0).max(1).optional(),
   riskDelta: ResDelta.optional(),
   riskText: z.string().max(80).optional(),
-})
+});
 
 const EventSpec = z.object({
   id: z.string().min(1).max(32),
@@ -151,8 +158,8 @@ const EventSpec = z.object({
   delta: ResDelta.optional(),
   options: z.array(EventOption).min(1).max(2).optional(),
   once: z.boolean().optional(),
-})
-export type EventSpec = z.infer<typeof EventSpec>
+});
+export type EventSpec = z.infer<typeof EventSpec>;
 
 const BuildConfigData = Meta.extend({
   kind: z.literal('build'),
@@ -177,19 +184,22 @@ const BuildConfigData = Meta.extend({
   buildings: z.array(BuildingSpec).min(3).max(10),
   events: z.array(EventSpec).min(2).max(12),
   crisisEvery: int(0, 6), // 每N回合触发一次高压事件，0=关闭
-})
-export type BuildConfig = z.infer<typeof BuildConfigData>
+});
+export type BuildConfig = z.infer<typeof BuildConfigData>;
 
 /* ---------- 内核C：网格探索潜行 ---------- */
-const TileChars = z.enum(['#', '.', 'D', 'S', 'E', 'K', 'T', 'I'])
+const TileChars = z.enum(['#', '.', 'D', 'S', 'E', 'K', 'T', 'I']);
 
 const GuardSpec = z.object({
   id: z.string().min(1).max(32),
   name: z.string().min(1).max(12),
-  path: z.array(z.object({ x: int(0, 30), y: int(0, 30) })).min(2).max(8),
+  path: z
+    .array(z.object({ x: int(0, 30), y: int(0, 30) }))
+    .min(2)
+    .max(8),
   visionRange: int(1, 6),
-})
-export type GuardSpec = z.infer<typeof GuardSpec>
+});
+export type GuardSpec = z.infer<typeof GuardSpec>;
 
 const GridConfigData = Meta.extend({
   kind: z.literal('grid'),
@@ -201,131 +211,184 @@ const GridConfigData = Meta.extend({
   requireTreasures: int(1, 6),
   startItems: z.object({ smoke: int(0, 3), cloak: int(0, 3) }),
   moveCost: int(1, 2),
-})
-export type GridConfig = z.infer<typeof GridConfigData>
+});
+export type GridConfig = z.infer<typeof GridConfigData>;
 
-export const GameConfig = z.discriminatedUnion('kind', [CardConfigData, BuildConfigData, GridConfigData])
-export type GameConfig = z.infer<typeof GameConfig>
+/* ---------- 内核D：骰子对决 ---------- */
+const DiceConfigData = Meta.extend({
+  kind: z.literal('dice'),
+  rounds: int(5, 15),
+  sides: int(4, 12),
+  player: z.object({ hp: int(20, 60), dice: int(2, 4) }),
+  enemy: z.object({
+    id: z.string().min(1).max(32),
+    name: z.string().min(1).max(16),
+    hp: int(20, 60),
+    dice: int(2, 4),
+    aggression: z.number().min(0.4).max(1),
+  }),
+});
+export type DiceConfig = z.infer<typeof DiceConfigData>;
+
+export const GameConfig = z.discriminatedUnion('kind', [
+  CardConfigData,
+  BuildConfigData,
+  GridConfigData,
+  DiceConfigData,
+]);
+export type GameConfig = z.infer<typeof GameConfig>;
 
 /* ---------- 校验入口 ---------- */
 
 export interface ValidateResult {
-  ok: boolean
-  config?: GameConfig
-  errors: string[]
+  ok: boolean;
+  config?: GameConfig;
+  errors: string[];
 }
 
 /** zod 结构校验 + 语义规则(每内核专属不变量) */
 export function validateGameConfig(raw: unknown): ValidateResult {
-  const parsed = GameConfig.safeParse(raw)
+  const parsed = GameConfig.safeParse(raw);
   if (!parsed.success) {
-    const errors = parsed.error.issues.slice(0, 8).map(iss => {
-      const path = iss.path.join('.')
-      return `${path || 'config'}: ${iss.message}`
-    })
-    return { ok: false, errors }
+    const errors = parsed.error.issues.slice(0, 8).map((iss) => {
+      const path = iss.path.join('.');
+      return `${path || 'config'}: ${iss.message}`;
+    });
+    return { ok: false, errors };
   }
-  const cfg = parsed.data
-  const errors = cfg.kind === 'card' ? validateCardSemantics(cfg)
-    : cfg.kind === 'build' ? validateBuildSemantics(cfg)
-    : validateGridSemantics(cfg)
-  if (errors.length) return { ok: false, errors }
-  return { ok: true, config: cfg, errors: [] }
+  const cfg = parsed.data;
+  const errors =
+    cfg.kind === 'card'
+      ? validateCardSemantics(cfg)
+      : cfg.kind === 'build'
+        ? validateBuildSemantics(cfg)
+        : cfg.kind === 'grid'
+          ? validateGridSemantics(cfg)
+          : validateDiceSemantics(cfg);
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, config: cfg, errors: [] };
 }
 
 function validateCardSemantics(cfg: CardConfig): string[] {
-  const errors: string[] = []
-  if (cfg.encounters.length !== cfg.floors) errors.push(`遭遇数(${cfg.encounters.length})必须等于层数(${cfg.floors})`)
-  if (cfg.encounters[cfg.floors - 1]?.tier !== 'boss') errors.push('最后一层必须是 boss')
-  if (cfg.encounters.slice(0, -1).some(e => e.tier === 'boss')) errors.push('boss 只能出现在最后一层')
-  const known = new Set(cfg.cards.map(c => c.id))
+  const errors: string[] = [];
+  if (cfg.encounters.length !== cfg.floors) errors.push(`遭遇数(${cfg.encounters.length})必须等于层数(${cfg.floors})`);
+  if (cfg.encounters[cfg.floors - 1]?.tier !== 'boss') errors.push('最后一层必须是 boss');
+  if (cfg.encounters.slice(0, -1).some((e) => e.tier === 'boss')) errors.push('boss 只能出现在最后一层');
+  const known = new Set(cfg.cards.map((c) => c.id));
   for (const ref of [...cfg.startDeck, ...cfg.cardPool]) {
-    if (!known.has(ref.id)) errors.push(`卡牌引用未知 id: ${ref.id}`)
+    if (!known.has(ref.id)) errors.push(`卡牌引用未知 id: ${ref.id}`);
   }
   for (const cf of cfg.campfireFloors) {
-    if (cf >= cfg.floors) errors.push(`篝火层 ${cf} 必须小于总层数 ${cfg.floors}`)
+    if (cf >= cfg.floors) errors.push(`篝火层 ${cf} 必须小于总层数 ${cfg.floors}`);
   }
-  return errors
+  return errors;
 }
 
 function validateBuildSemantics(cfg: BuildConfig): string[] {
-  const errors: string[] = []
-  const bIds = new Set<string>()
+  const errors: string[] = [];
+  const bIds = new Set<string>();
   for (const b of cfg.buildings) {
-    if (bIds.has(b.id)) errors.push(`建筑 id 重复: ${b.id}`)
-    bIds.add(b.id)
+    if (bIds.has(b.id)) errors.push(`建筑 id 重复: ${b.id}`);
+    bIds.add(b.id);
   }
-  const eIds = new Set<string>()
+  const eIds = new Set<string>();
   for (const e of cfg.events) {
-    if (eIds.has(e.id)) errors.push(`事件 id 重复: ${e.id}`)
-    eIds.add(e.id)
-    if (e.mode === 'choice' && (!e.options || e.options.length === 0)) errors.push(`选择型事件 ${e.id} 必须带选项`)
+    if (eIds.has(e.id)) errors.push(`事件 id 重复: ${e.id}`);
+    eIds.add(e.id);
+    if (e.mode === 'choice' && (!e.options || e.options.length === 0)) errors.push(`选择型事件 ${e.id} 必须带选项`);
   }
-  if (cfg.goal.metric === 'survive' && cfg.goal.target !== 1) errors.push('survive 目标的 target 必须为 1')
-  return errors
+  if (cfg.goal.metric === 'survive' && cfg.goal.target !== 1) errors.push('survive 目标的 target 必须为 1');
+  return errors;
 }
 
 function validateGridSemantics(cfg: GridConfig): string[] {
-  const errors: string[] = []
-  if (cfg.rows.length !== cfg.height) errors.push(`行数(${cfg.rows.length})必须等于 height(${cfg.height})`)
-  let s = 0, e = 0, doors = 0, keys = 0, treasures = 0
+  const errors: string[] = [];
+  if (cfg.rows.length !== cfg.height) errors.push(`行数(${cfg.rows.length})必须等于 height(${cfg.height})`);
+  let s = 0,
+    e = 0,
+    doors = 0,
+    keys = 0,
+    treasures = 0;
   cfg.rows.forEach((row, y) => {
-    if (row.length !== cfg.width) errors.push(`第 ${y + 1} 行长度(${row.length})必须等于 width(${cfg.width})`)
+    if (row.length !== cfg.width) errors.push(`第 ${y + 1} 行长度(${row.length})必须等于 width(${cfg.width})`);
     for (const ch of row) {
-      if (!TileChars.safeParse(ch).success) errors.push(`非法地图字符: "${ch}"`)
-      if (ch === 'S') s++
-      if (ch === 'E') e++
-      if (ch === 'D') doors++
-      if (ch === 'K') keys++
-      if (ch === 'T') treasures++
+      if (!TileChars.safeParse(ch).success) errors.push(`非法地图字符: "${ch}"`);
+      if (ch === 'S') s++;
+      if (ch === 'E') e++;
+      if (ch === 'D') doors++;
+      if (ch === 'K') keys++;
+      if (ch === 'T') treasures++;
     }
-  })
-  if (errors.length) return errors
-  if (s !== 1) errors.push(`起点 S 必须恰好 1 个(当前 ${s})`)
-  if (e !== 1) errors.push(`出口 E 必须恰好 1 个(当前 ${e})`)
-  if (keys < doors) errors.push(`钥匙数(${keys})必须 ≥ 门数(${doors})`)
-  if (treasures < cfg.requireTreasures) errors.push(`宝物数(${treasures})必须 ≥ 要求携带数(${cfg.requireTreasures})`)
+  });
+  if (errors.length) return errors;
+  if (s !== 1) errors.push(`起点 S 必须恰好 1 个(当前 ${s})`);
+  if (e !== 1) errors.push(`出口 E 必须恰好 1 个(当前 ${e})`);
+  if (keys < doors) errors.push(`钥匙数(${keys})必须 ≥ 门数(${doors})`);
+  if (treasures < cfg.requireTreasures) errors.push(`宝物数(${treasures})必须 ≥ 要求携带数(${cfg.requireTreasures})`);
   // 守卫必须站在可走瓦片上
   cfg.guards.forEach((g, i) => {
     for (const p of g.path) {
-      if (p.y >= cfg.height || p.x >= cfg.width) { errors.push(`守卫${i + 1} 路径越界`); return }
-      const ch = cfg.rows[p.y][p.x]
-      if (ch === '#') errors.push(`守卫${i + 1}(${g.name})路径点 (${p.x},${p.y}) 位于墙内`)
+      if (p.y >= cfg.height || p.x >= cfg.width) {
+        errors.push(`守卫${i + 1} 路径越界`);
+        return;
+      }
+      const ch = cfg.rows[p.y][p.x];
+      if (ch === '#') errors.push(`守卫${i + 1}(${g.name})路径点 (${p.x},${p.y}) 位于墙内`);
     }
-  })
-  return errors
+  });
+  return errors;
+}
+
+function validateDiceSemantics(cfg: DiceConfig): string[] {
+  const errors: string[] = [];
+  if (cfg.player.hp < cfg.sides * 2) errors.push('玩家生命不足以承受两轮最大伤害');
+  if (cfg.enemy.hp < 1) errors.push('敌人生命必须为正');
+  return errors;
 }
 
 /* ---------- 清洗：把越界数值夹回合法区间(用于 AI/手动编辑的容错) ---------- */
 
 export function sanitizeConfig(raw: unknown): unknown {
-  if (typeof raw !== 'object' || raw === null) return raw
-  const cfg = raw as Record<string, any>
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const cfg = raw as Record<string, any>;
   const num = (v: any, min: number, max: number, dflt: number) =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.round(clamp(v, min, max)) : dflt
-  const seed = num(cfg.seed, 0, 2147483647, Math.floor(Math.random() * 2147483647))
-  const base: Record<string, any> = { ...cfg, version: 1, seed }
+    typeof v === 'number' && Number.isFinite(v) ? Math.round(clamp(v, min, max)) : dflt;
+  const seed = num(cfg.seed, 0, 2147483647, Math.floor(Math.random() * 2147483647));
+  const base: Record<string, any> = { ...cfg, version: 1, seed };
   if (cfg.kind === 'card') {
     base.player = {
       maxHp: num(cfg.player?.maxHp, 20, 120, 72),
       energy: num(cfg.player?.energy, 2, 6, 3),
       draw: num(cfg.player?.draw, 3, 7, 5),
-    }
-    base.floors = num(cfg.floors, 3, 9, 6)
+    };
+    base.floors = num(cfg.floors, 3, 9, 6);
   } else if (cfg.kind === 'build') {
-    base.turns = num(cfg.turns, 8, 24, 14)
+    base.turns = num(cfg.turns, 8, 24, 14);
     base.start = {
       gold: num(cfg.start?.gold, 0, 200, 50),
       food: num(cfg.start?.food, 0, 99, 10),
       materials: num(cfg.start?.materials, 0, 99, 10),
       pop: num(cfg.start?.pop, 1, 20, 4),
       prosperity: num(cfg.start?.prosperity, 0, 30, 0),
-    }
+    };
+  } else if (cfg.kind === 'dice') {
+    base.rounds = num(cfg.rounds, 5, 15, 10);
+    base.sides = num(cfg.sides, 4, 12, 6);
+    base.player = { hp: num(cfg.player?.hp, 20, 60, 30), dice: num(cfg.player?.dice, 2, 4, 3) };
+    base.enemy = {
+      ...(cfg.enemy ?? {}),
+      hp: num(cfg.enemy?.hp, 20, 60, 28),
+      dice: num(cfg.enemy?.dice, 2, 4, 2),
+      aggression:
+        typeof cfg.enemy?.aggression === 'number' && Number.isFinite(cfg.enemy.aggression)
+          ? Math.min(1, Math.max(0.4, cfg.enemy.aggression))
+          : 0.75,
+    };
   } else if (cfg.kind === 'grid') {
-    base.width = num(cfg.width, 11, 23, 17)
-    base.height = num(cfg.height, 9, 17, 11)
-    base.stamina = num(cfg.stamina, 15, 99, 45)
-    base.requireTreasures = num(cfg.requireTreasures, 1, 6, 3)
+    base.width = num(cfg.width, 11, 23, 17);
+    base.height = num(cfg.height, 9, 17, 11);
+    base.stamina = num(cfg.stamina, 15, 99, 45);
+    base.requireTreasures = num(cfg.requireTreasures, 1, 6, 3);
   }
-  return base
+  return base;
 }

@@ -1,0 +1,9 @@
+dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.cache/
+node_modules/
+package-lock.json
+docs/evidence/
