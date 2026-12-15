@@ -1,0 +1,9 @@
+# X1 复跑原始测试与模拟（2026-12-16，Node v22.23.2）
+npm ci                                  -> OK
+npm run test                            -> 34 passed (1 file)
+npm run simulate                        -> 660 场（card/build/grid × easy/normal/hard × 60/100/60）
+  card  easy 57/60 win, normal 62/100, hard 3/60
+  build easy 60/60,     normal 70/100, hard 4/60
+  grid  easy 24/60,     normal 23/100, hard 13/60
+  预置 15/15 通过；非法配置拒绝 7/7 通过；复现 180/180 一致
+  与仓库原有 TEST_REPORT.md 数字完全一致，仅生成时间戳变化
