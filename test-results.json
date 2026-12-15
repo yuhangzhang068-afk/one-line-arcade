@@ -1,0 +1,158 @@
+{
+  "pass": true,
+  "results": [
+    {
+      "kind": "card",
+      "difficulty": "easy",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 57,
+      "losses": 3,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "card",
+      "difficulty": "normal",
+      "seeds": 100,
+      "finished": 100,
+      "wins": 62,
+      "losses": 38,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "card",
+      "difficulty": "hard",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 3,
+      "losses": 57,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "build",
+      "difficulty": "easy",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 60,
+      "losses": 0,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "build",
+      "difficulty": "normal",
+      "seeds": 100,
+      "finished": 100,
+      "wins": 70,
+      "losses": 30,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "build",
+      "difficulty": "hard",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 4,
+      "losses": 56,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "errors": []
+    },
+    {
+      "kind": "grid",
+      "difficulty": "easy",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 24,
+      "losses": 36,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "unsolvableMaps": 0,
+      "errors": []
+    },
+    {
+      "kind": "grid",
+      "difficulty": "normal",
+      "seeds": 100,
+      "finished": 100,
+      "wins": 23,
+      "losses": 77,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "unsolvableMaps": 0,
+      "errors": []
+    },
+    {
+      "kind": "grid",
+      "difficulty": "hard",
+      "seeds": 60,
+      "finished": 60,
+      "wins": 13,
+      "losses": 47,
+      "stuck": 0,
+      "invalidState": 0,
+      "reproducible": 20,
+      "reproducibleChecked": 20,
+      "unsolvableMaps": 0,
+      "errors": []
+    }
+  ],
+  "presetOk": 15,
+  "presetErrors": [],
+  "rejectTests": [
+    {
+      "name": "缺 version",
+      "ok": true
+    },
+    {
+      "name": "未来 version",
+      "ok": true
+    },
+    {
+      "name": "kind 非法",
+      "ok": true
+    },
+    {
+      "name": "seed 负数",
+      "ok": true
+    },
+    {
+      "name": "遭遇数≠层数",
+      "ok": true
+    },
+    {
+      "name": "网格无起点",
+      "ok": true
+    },
+    {
+      "name": "网格钥匙不足",
+      "ok": true
+    }
+  ],
+  "generatedAt": "2026-10-31T15:38:13.557Z"
+}
