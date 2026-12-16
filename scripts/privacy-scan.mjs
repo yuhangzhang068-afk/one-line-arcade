@@ -23,6 +23,7 @@ const ALLOW_URL = [
   /^https?:\/\/registry\.npmjs\.org\//,
   /^https?:\/\/threejs\.org\//,
   /^https?:\/\/github\.com\//,
+  /^https:\/\/yuhangzhang068-afk\.github\.io\//, // 作者自己公开发布的 GitHub Pages 站点
 ];
 const ASSET_EXT = new Set([
   '.png',
