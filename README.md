@@ -1,5 +1,7 @@
 # 一句话游戏机 · One-Line Arcade
 
+**在线试玩：<https://yuhangzhang068-afk.github.io/one-line-arcade/>**（GitHub Pages，由 CI 在每次推送 main 后自动构建部署）
+
 > 输入一句创意，离线生成一款完整可玩的小游戏。
 > **不是** 生成截图，**不是** 聊天机器人 —— 是真正能玩、能赢、能输的原创小游戏。
 
@@ -142,7 +144,6 @@ bot 胜率（card 5%~95% / build 7%~100% / grid 22%~40% / dice easy 100%·normal
 - AI 增强模式因无可用 Key 未在真实接口上端到端验证（代码路径有完整回退保护）
 - 骰子内核 easy 难度对启发式 bot 仍是 100% 胜率（新手向难度，bot 偏强）
 - ESLint 对项目沿用的大量 `any` 显式关闭了 `no-explicit-any`
-- 尚未部署在线试玩（GitHub Pages 需要作者批准）
 - 原项目遗留下来的 `content.ts`/`card/engine.ts`/`builders.ts` 超过 500 行，已拆分主题词库/骰子生成器/卡牌辅助函数，并将行数上限设为 550；拆分会改变文件组织但未改机制
 
 ## 扩展路线图
@@ -152,4 +153,4 @@ bot 胜率（card 5%~95% / build 7%~100% / grid 22%~40% / dice easy 100%·normal
 3. **解析器升级**：接入本地分词（jieba-wasm）提升长短句识别；机制词表外置为可编辑规则文件
 4. **新内核**：塔防(离散波次)与 Roguelike 地城(实时帧循环, 引入 Phaser)——两者都能复用现有 Schema/大厅/作品库
 5. **AI 增强**：事件文案与 boss 台词的受控生成（同样走白名单模板槽位）
-6. **工程化**：部署上线（需批准）、配置 Schema 版本迁移器、移动端适配
+6. **工程化**：配置 Schema 版本迁移器、移动端适配
