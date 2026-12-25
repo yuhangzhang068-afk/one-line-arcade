@@ -10,15 +10,19 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
-    baseURL: 'http://127.0.0.1:4317',
+    baseURL: 'http://127.0.0.1:4318',
     viewport: { width: 1024, height: 640 },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // 手机仿真（390×844 级别）：同一套用例在触摸视口下再跑一遍
+    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+  ],
   webServer: {
-    command: 'npm run preview -- --port 4317 --strictPort',
-    url: 'http://127.0.0.1:4317/',
+    command: 'npm run preview -- --port 4318 --strictPort',
+    url: 'http://127.0.0.1:4318/',
     reuseExistingServer: false,
     timeout: 30_000,
   },

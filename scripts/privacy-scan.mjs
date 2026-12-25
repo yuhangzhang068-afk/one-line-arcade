@@ -24,6 +24,10 @@ const ALLOW_URL = [
   /^https?:\/\/threejs\.org\//,
   /^https?:\/\/github\.com\//,
   /^https:\/\/yuhangzhang068-afk\.github\.io\//, // 作者自己公开发布的 GitHub Pages 站点
+  /^https:\/\/creativecommons\.org\//, // public/sfx/LICENSE.txt 里的 CC0 许可证链接
+  /^https:\/\/www\.npmjs\.com\//, // public/sfx/LICENSE.txt 里的 npm 包来源链接
+  /^https:\/\/takwolf\.com(\/|$)/, // src/assets/fonts/OFL-fusion-pixel.txt 作者站点
+  /^https:\/\/openfontlicense\.org(\/|$)/, // src/assets/fonts/OFL-fusion-pixel.txt OFL 官方 FAQ
 ];
 const ASSET_EXT = new Set([
   '.png',
@@ -64,14 +68,25 @@ function listFiles() {
 let hits = 0;
 for (const file of listFiles()) {
   // docs/screenshots/ 下为本项目用 Playwright 实机截取的截图与录屏（自产证据），不算外部素材。
-  const SELF_CAPTURED = /^docs\/screenshots\/[a-z0-9-]+\.(png|webm)$/;
-  if (ASSET_EXT.has(extname(file).toLowerCase()) && !SELF_CAPTURED.test(file)) {
+  const SELF_CAPTURED =
+    /^(docs\/screenshots(\/[a-z0-9-]+)?|docs\/evidence\/[a-z0-9-]+)\/(?:runs\/)?[A-Za-z0-9_@-]+\.(png|webm)$/;
+  // 自托管开源字体（Noto Sans SC / Press Start 2P，OFL 1.1），只保留项目用到的字形子集。
+  const SELF_FONT = /^src\/assets\/fonts\/(noto-sans-sc-(400|700)|press-start-2p|fusion-pixel-12px-zh-hans)\.woff2$/;
+  // 本项目自己用 Playwright 从 public/icons/icon.svg 渲染出的 PWA 图标。
+  const SELF_ICON = /^public\/icons\/icon-(192|512)\.png$/;
+  // CC0 1.0 音效采样（SFX Kit by Wyzowl，见 public/sfx/LICENSE.txt），转码为 22.05kHz 单声道 WAV。
+  const SELF_AUDIO = /^public\/sfx\/(coin|cart|win|lose|card|build|grid|dice|rhythm|puzzle)\.wav$/;
+  const isWhitelistedAsset =
+    SELF_CAPTURED.test(file) || SELF_FONT.test(file) || SELF_ICON.test(file) || SELF_AUDIO.test(file);
+  if (ASSET_EXT.has(extname(file).toLowerCase()) && !isWhitelistedAsset) {
     console.log(`[asset] ${file}`);
     hits++;
   }
   if (SKIP.has(file)) continue;
+  // 二进制素材（截图/录屏/字体）不做文本扫描：把 PNG 当 UTF-8 读会误报邮箱/URL。
+  if (ASSET_EXT.has(extname(file).toLowerCase())) continue;
   const info = statSync(file);
-  if (info.size > 2 * 1024 * 1024) {
+  if (info.size > 2 * 1024 * 1024 && !SELF_CAPTURED.test(file)) {
     console.log(`[large] ${file} (${info.size} bytes)`);
     hits++;
     continue;

@@ -5,8 +5,9 @@
  */
 import { z } from 'zod';
 import { clamp } from './rng';
+import { VARIANTS } from './variants';
 
-export const GameKind = z.enum(['card', 'build', 'grid', 'dice']);
+export const GameKind = z.enum(['card', 'build', 'grid', 'dice', 'rhythm', 'puzzle']);
 export type GameKind = z.infer<typeof GameKind>;
 export const Difficulty = z.enum(['easy', 'normal', 'hard']);
 export type Difficulty = z.infer<typeof Difficulty>;
@@ -24,6 +25,8 @@ const Meta = z.object({
   tagline: z.string().max(80),
   description: z.string().max(600),
   parsedFrom: z.string().max(500).optional(),
+  /** 规则变体 id，缺省为标准规则 */
+  variant: z.string().max(12).optional(),
   notes: z.array(z.string().max(200)).max(12).optional(),
 });
 
@@ -223,18 +226,48 @@ const DiceConfigData = Meta.extend({
   enemy: z.object({
     id: z.string().min(1).max(32),
     name: z.string().min(1).max(16),
-    hp: int(20, 60),
+    // 上限 80：easy 档校准后敌方生命最高到 63（E4.2），留出余量
+    hp: int(20, 80),
     dice: int(2, 4),
     aggression: z.number().min(0.4).max(1),
   }),
 });
 export type DiceConfig = z.infer<typeof DiceConfigData>;
 
+/* ---------- 内核E：节奏打击 ---------- */
+const RhythmConfigData = Meta.extend({
+  kind: z.literal('rhythm'),
+  lanes: int(3, 4),
+  bpm: int(60, 160),
+  beats: int(12, 32),
+  leadInBeats: int(2, 4),
+  hitWindow: z.number().min(0.06).max(0.22),
+  lives: int(3, 12),
+  targetAccuracy: z.number().min(0.45).max(0.95),
+  notes: z
+    .array(z.object({ beat: int(0, 31), lane: int(0, 3), bomb: z.boolean().optional() }))
+    .min(8)
+    .max(96),
+});
+export type RhythmConfig = z.infer<typeof RhythmConfigData>;
+
+/* ---------- 内核F：点灯解谜 ---------- */
+const PuzzleConfigData = Meta.extend({
+  kind: z.literal('puzzle'),
+  size: int(3, 4),
+  rows: z.array(z.string().max(4)).min(3).max(4),
+  moves: int(4, 18),
+  par: int(1, 12),
+});
+export type PuzzleConfig = z.infer<typeof PuzzleConfigData>;
+
 export const GameConfig = z.discriminatedUnion('kind', [
   CardConfigData,
   BuildConfigData,
   GridConfigData,
   DiceConfigData,
+  RhythmConfigData,
+  PuzzleConfigData,
 ]);
 export type GameConfig = z.infer<typeof GameConfig>;
 
@@ -264,7 +297,12 @@ export function validateGameConfig(raw: unknown): ValidateResult {
         ? validateBuildSemantics(cfg)
         : cfg.kind === 'grid'
           ? validateGridSemantics(cfg)
-          : validateDiceSemantics(cfg);
+          : cfg.kind === 'dice'
+            ? validateDiceSemantics(cfg)
+            : cfg.kind === 'rhythm'
+              ? validateRhythmSemantics(cfg)
+              : validatePuzzleSemantics(cfg);
+  if (cfg.variant && !VARIANTS[cfg.kind].some((v) => v.id === cfg.variant)) errors.push(`未知规则: ${cfg.variant}`);
   if (errors.length) return { ok: false, errors };
   return { ok: true, config: cfg, errors: [] };
 }
@@ -346,6 +384,36 @@ function validateDiceSemantics(cfg: DiceConfig): string[] {
   return errors;
 }
 
+function validateRhythmSemantics(cfg: RhythmConfig): string[] {
+  const errors: string[] = [];
+  if (cfg.notes.length < 8) errors.push('音符数量不足 8 个');
+  for (const n of cfg.notes) {
+    if (n.lane >= cfg.lanes) errors.push(`音符轨道 ${n.lane} 越界(共 ${cfg.lanes} 轨)`);
+    if (n.beat >= cfg.beats) errors.push(`音符拍点 ${n.beat} 超出总拍数 ${cfg.beats}`);
+  }
+  const keys = cfg.notes.map((n) => `${n.beat}:${n.lane}`);
+  if (new Set(keys).size !== keys.length) errors.push('同一拍同一轨道存在重复音符');
+  if (cfg.lives > cfg.notes.length) errors.push('生命数不能超过音符数');
+  return errors;
+}
+
+function validatePuzzleSemantics(cfg: PuzzleConfig): string[] {
+  const errors: string[] = [];
+  if (cfg.rows.length !== cfg.size) errors.push(`行数(${cfg.rows.length})必须等于 size(${cfg.size})`);
+  let lit = 0;
+  cfg.rows.forEach((row, y) => {
+    if (row.length !== cfg.size) errors.push(`第 ${y + 1} 行长度(${row.length})必须等于 size(${cfg.size})`);
+    for (const ch of row) {
+      if (ch !== '0' && ch !== '1') errors.push(`非法灯阵字符: "${ch}"`);
+      else if (ch === '1') lit++;
+    }
+  });
+  if (errors.length) return errors;
+  if (lit === cfg.size * cfg.size) errors.push('初始灯阵已全亮，无需解谜');
+  if (cfg.moves < cfg.par) errors.push(`步数上限(${cfg.moves})不能小于基准解(${cfg.par})`);
+  return errors;
+}
+
 /* ---------- 清洗：把越界数值夹回合法区间(用于 AI/手动编辑的容错) ---------- */
 
 export function sanitizeConfig(raw: unknown): unknown {
@@ -377,7 +445,7 @@ export function sanitizeConfig(raw: unknown): unknown {
     base.player = { hp: num(cfg.player?.hp, 20, 60, 30), dice: num(cfg.player?.dice, 2, 4, 3) };
     base.enemy = {
       ...(cfg.enemy ?? {}),
-      hp: num(cfg.enemy?.hp, 20, 60, 28),
+      hp: num(cfg.enemy?.hp, 20, 80, 28),
       dice: num(cfg.enemy?.dice, 2, 4, 2),
       aggression:
         typeof cfg.enemy?.aggression === 'number' && Number.isFinite(cfg.enemy.aggression)
@@ -389,6 +457,18 @@ export function sanitizeConfig(raw: unknown): unknown {
     base.height = num(cfg.height, 9, 17, 11);
     base.stamina = num(cfg.stamina, 15, 99, 45);
     base.requireTreasures = num(cfg.requireTreasures, 1, 6, 3);
+  } else if (cfg.kind === 'rhythm') {
+    base.lanes = num(cfg.lanes, 3, 4, 4);
+    base.bpm = num(cfg.bpm, 60, 160, 110);
+    base.beats = num(cfg.beats, 12, 32, 18);
+    base.leadInBeats = num(cfg.leadInBeats, 2, 4, 3);
+    base.hitWindow = typeof cfg.hitWindow === 'number' ? clamp(cfg.hitWindow, 0.06, 0.22) : 0.14;
+    base.lives = num(cfg.lives, 3, 12, 6);
+    base.targetAccuracy = typeof cfg.targetAccuracy === 'number' ? clamp(cfg.targetAccuracy, 0.45, 0.95) : 0.7;
+  } else if (cfg.kind === 'puzzle') {
+    base.size = num(cfg.size, 3, 4, 4);
+    base.moves = num(cfg.moves, 4, 18, 8);
+    base.par = num(cfg.par, 1, 12, 4);
   }
   return base;
 }

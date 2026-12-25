@@ -28,6 +28,11 @@ export default tseslint.config(
     },
   },
   {
+    // Service Worker 运行在 worker 环境（self / caches / fetch），与 Node/浏览器全局都不同
+    files: ['public/sw.js'],
+    languageOptions: { globals: { ...globals.serviceworker, ...globals.browser } },
+  },
+  {
     files: ['tests/**/*.ts', '*.config.ts', 'scripts/**/*.ts', 'scripts/**/*.mjs', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: {

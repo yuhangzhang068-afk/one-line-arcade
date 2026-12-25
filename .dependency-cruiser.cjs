@@ -1,13 +1,22 @@
-// 依赖方向门禁：core 纯领域（可依赖 zod、ai/ 仅可依赖 core），state 可依赖 core，ui 可依赖 ui/core/state/npm。
+// 依赖方向门禁：core 纯领域（可依赖 zod、boardgame.io、ai/ 仅可依赖 core），state 可依赖 core，ui 可依赖 ui/core/state/npm。
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'core-is-pure',
-      comment: 'core 只能依赖 core（npm 仅允许 zod）',
+      comment:
+        'core 只能依赖 core（npm 仅允许 zod、boardgame.io 回合引擎，以及经 core/adapters 接入的 seedrandom / tracery-grammar）',
       severity: 'error',
       from: { path: '^src/core/' },
-      to: { pathNot: ['^src/core/', 'node_modules/zod/'] },
+      to: {
+        pathNot: [
+          '^src/core/',
+          'node_modules/zod/',
+          'node_modules/boardgame.io/',
+          'node_modules/seedrandom/',
+          'node_modules/tracery-grammar/',
+        ],
+      },
     },
     {
       name: 'state-layer',

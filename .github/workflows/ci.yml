@@ -31,6 +31,19 @@ jobs:
       - run: npm run check:arch
       - run: npm run typecheck
 
+  rules:
+    name: Simulation and generation eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run simulate
+      - run: npm run eval:gen
+
   unit:
     name: Unit tests and coverage
     runs-on: ubuntu-latest

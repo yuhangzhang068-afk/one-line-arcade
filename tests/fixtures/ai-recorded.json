@@ -1,0 +1,14 @@
+{
+  "id": "chatcmpl-recorded-001",
+  "object": "chat.completion",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"kind\":\"puzzle\",\"themeId\":\"dungeon\",\"difficulty\":\"hard\",\"title\":\"灯阵试炼\",\"tagline\":\"点亮地牢机关灯阵\",\"description\":\"在有限点击内点亮整片灯阵，打开地牢出口。\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

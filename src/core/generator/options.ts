@@ -15,6 +15,7 @@ export interface GenOptions {
   /** 网格内核要求宝物数 */
   treasures?: number;
   title?: string;
+  variant?: string;
 }
 
 export function themeOf(themeId: string): Theme {

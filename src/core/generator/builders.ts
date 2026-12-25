@@ -5,26 +5,45 @@
 import type { CardConfig, BuildConfig, GridConfig, EnemySpec, EventSpec, BuildingSpec } from '../schema';
 import { Rng, clamp } from '../rng';
 import { CARD_POOL, ENEMY_POOL, BUILDING_POOL, EVENT_POOL, DIFFICULTY_PRESETS, type Theme } from '../content';
+import { gridSolvable } from '../engines/grid/solvable';
+import { townTarget } from '../engines/build/bot';
 import { themeOf, type GenOptions } from './options';
 import { enemyName } from '../content';
+import { genText } from './textGen';
 export { themeOf } from './options';
 export type { GenOptions } from './options';
 export { buildDiceConfig } from './diceBuilder';
+export { buildRhythmConfig } from './rhythmBuilder';
+export { buildPuzzleConfig } from './puzzleBuilder';
+import { generateMap, roomCenter, bfs, isCorridor, key, pickFar, patrolPath, type Cell } from './gridMap';
 
 export const KIND_LABEL: Record<string, string> = {
   card: '卡牌构筑',
   build: '经营策略',
   grid: '潜行探索',
   dice: '骰子对决',
+  rhythm: '节奏打击',
+  puzzle: '点灯解谜',
 };
 
 /* ================= 卡牌内核 ================= */
+// 卡牌独立平衡校准：旧版 easy 95% / normal 62% / hard 5%，均偏离目标区间。
+const CARD_TUNE: Record<'easy' | 'normal' | 'hard', { hp: number; dmg: number; player: number }> = {
+  easy: { hp: 1.2, dmg: 1.1, player: 1 },
+  normal: { hp: 1.0, dmg: 1.1, player: 1 },
+  hard: { hp: 0.85, dmg: 1, player: 1.15 },
+};
+
 export function buildCardConfig(opts: GenOptions): CardConfig {
   const rng = new Rng(`cardgen:${opts.seed}`);
   const theme = themeOf(opts.themeId);
   const diff = DIFFICULTY_PRESETS[opts.difficulty];
-  const floors = clamp(opts.floors ?? 6, 3, 9);
-  const maxHp = Math.round(72 * diff.hpMul);
+  const tune = CARD_TUNE[opts.difficulty];
+  const floors = clamp(opts.floors ?? 3, 3, 9);
+  const maxHp = Math.round(72 * diff.hpMul * tune.player);
+  // 连击版后手伤害更高，敌人相应更耐打
+  const hpMul = diff.enemyHpMul * tune.hp * (opts.variant === 'combo' ? 1.3 : 1);
+  const dmgMul = diff.enemyDmgMul * tune.dmg;
 
   const encounters = [];
   for (let f = 0; f < floors; f++) {
@@ -44,14 +63,14 @@ export function buildCardConfig(opts: GenOptions): CardConfig {
       const { name, art } = enemyName(theme, bossArch!);
       const pattern = bossArch!.pattern.map((a) =>
         'value' in a && (a.kind === 'attack' || a.kind === 'heavy')
-          ? { ...a, value: Math.max(1, Math.round(a.value * diff.enemyDmgMul * depth)) }
+          ? { ...a, value: Math.max(1, Math.round(a.value * dmgMul * depth)) }
           : a
       );
       enemies.push({
         id: bossArch!.id,
         name,
         art,
-        hp: Math.round(rng.int(...bossArch!.hp) * diff.enemyHpMul * depth),
+        hp: Math.round(rng.int(...bossArch!.hp) * hpMul * depth),
         pattern,
       });
     } else {
@@ -70,21 +89,21 @@ export function buildCardConfig(opts: GenOptions): CardConfig {
         const { name, art } = enemyName(theme, arch);
         const pattern = arch.pattern.map((a) =>
           'value' in a && (a.kind === 'attack' || a.kind === 'heavy')
-            ? { ...a, value: Math.max(1, Math.round(a.value * diff.enemyDmgMul * depth)) }
+            ? { ...a, value: Math.max(1, Math.round(a.value * dmgMul * depth)) }
             : a
         );
         enemies.push({
           id: arch.id,
           name,
           art,
-          hp: Math.round(rng.int(...arch.hp) * diff.enemyHpMul * depth),
+          hp: Math.round(rng.int(...arch.hp) * hpMul * depth),
           pattern,
         });
       }
       if (enemies.length === 0) {
         const arch = normals[0];
         const { name, art } = enemyName(theme, arch);
-        enemies.push({ id: arch.id, name, art, hp: Math.round(arch.hp[0] * diff.enemyHpMul), pattern: arch.pattern });
+        enemies.push({ id: arch.id, name, art, hp: Math.round(arch.hp[0] * hpMul), pattern: arch.pattern });
       }
     }
     encounters.push({ tier, enemies });
@@ -94,16 +113,18 @@ export function buildCardConfig(opts: GenOptions): CardConfig {
     .shuffle(CARD_POOL.filter((c) => !['strike', 'defend'].includes(c.id)).map((c) => c.id))
     .slice(0, 10);
   const campfireFloors = floors >= 5 ? [Math.floor(floors * 0.45)] : floors >= 4 ? [2] : [];
+  const text = genText('card', opts.seed, theme, { floors: String(floors) });
 
   return {
     version: 1,
     seed: opts.seed,
+    variant: opts.variant,
     kind: 'card',
-    title: opts.title ?? `${theme.label}·试炼之路`,
+    title: opts.title ?? text.title,
     theme: theme.id,
     difficulty: opts.difficulty,
-    tagline: `${floors} 层试炼，斩落深渊之主`,
-    description: `${theme.desc} 你将自底层向上攀登 ${floors} 层，途中不断构筑自己的牌组，最终击败守关的首领。`,
+    tagline: text.tagline,
+    description: text.description,
     parsedFrom: opts.parsedFrom,
     player: { maxHp, energy: 3, draw: 5 },
     perks: opts.perk ? [opts.perk] : [],
@@ -130,8 +151,8 @@ export function buildBuildConfig(opts: GenOptions): BuildConfig {
   const rng = new Rng(`buildgen:${opts.seed}`);
   const theme = themeOf(opts.themeId);
   const diff = DIFFICULTY_PRESETS[opts.difficulty];
-  const turns = clamp(opts.turns ?? 14, 8, 24);
-  const target = Math.max(8, Math.round(turns * 1.6 * diff.buildTargetMul));
+  // 小镇固定 9 天（3×3 地块）
+  const turns = 9;
 
   const buildings: BuildingSpec[] = BUILDING_POOL.map((b) => ({
     ...b,
@@ -174,15 +195,16 @@ export function buildBuildConfig(opts: GenOptions): BuildConfig {
       })),
     }));
 
-  return {
+  const cfg: BuildConfig = {
     version: 1,
     seed: opts.seed,
+    variant: opts.variant,
     kind: 'build',
-    title: opts.title ?? `${theme.label}·${theme.buildSkin.locale}`,
+    title: opts.title ?? theme.id,
     theme: theme.id,
     difficulty: opts.difficulty,
-    tagline: `${turns} 回合内将繁荣度推到 ${target}`,
-    description: `${theme.desc} 你执掌一处${theme.buildSkin.locale}：调配人口与资源、把握集市行情、应对突发事件，在 ${turns} 回合内把繁荣度提升到 ${target}。`,
+    tagline: '',
+    description: '',
     parsedFrom: opts.parsedFrom,
     turns,
     start: {
@@ -192,21 +214,21 @@ export function buildBuildConfig(opts: GenOptions): BuildConfig {
       pop: 4,
       prosperity: 0,
     },
-    goal: { metric: 'prosperity', target },
+    goal: { metric: 'prosperity', target: 9 },
     storage: { food: 40, materials: 40 },
     market: { foodPrice: rng.int(2, 4), materialPrice: rng.int(3, 5), volatility: 0.18 },
     buildings,
     events,
     crisisEvery: opts.difficulty === 'hard' ? 4 : opts.difficulty === 'normal' ? 6 : 0,
   };
+  const k = opts.difficulty === 'easy' ? 0.4 : opts.difficulty === 'hard' ? 0.95 : 0.7;
+  cfg.goal.target = townTarget(cfg, k);
+  const text = genText('build', opts.seed, theme, { turns: String(turns), target: String(cfg.goal.target) });
+  cfg.title = opts.title ?? text.title;
+  cfg.tagline = text.tagline;
+  cfg.description = text.description;
+  return cfg;
 }
-
-/* ================= 网格内核 ================= */
-interface Cell {
-  x: number;
-  y: number;
-}
-
 export function buildGridConfig(opts: GenOptions): GridConfig {
   const rng = new Rng(`gridgen:${opts.seed}`);
   const theme = themeOf(opts.themeId);
@@ -216,8 +238,9 @@ export function buildGridConfig(opts: GenOptions): GridConfig {
   const width = size.w,
     height = size.h;
   const requireTreasures = clamp(opts.treasures ?? 3, 1, 5);
-  const guardCount = Math.max(1, Math.min(5, Math.round(2.5 * diff.gridGuards)));
+  const guardCount = opts.difficulty === 'hard' ? 3 : 1;
   const visionBase = 2.5;
+  const text = genText('grid', opts.seed, theme, { treasures: String(requireTreasures) });
 
   for (let attempt = 0; attempt < 30; attempt++) {
     const map = generateMap(rng, width, height);
@@ -336,16 +359,22 @@ export function buildGridConfig(opts: GenOptions): GridConfig {
     treasureCells.forEach((c) => put(c, 'T'));
     itemCells.forEach((c) => put(c, 'I'));
 
-    const stamina = Math.round(54 * diff.gridStamina);
-    return {
+    // E4.2 校准：hard 档三名守卫会把胜率压到带外，故用体力补偿；normal 档在 bot 不再无限蛰伏后
+    // 胜率升到 64%，用体力 ×0.7 拉回 40–60% 区间（easy 保持 78%）。
+    // E4 接入 seedrandom 后重标：normal 0.7→0.6、hard 1.25→1.15。
+    const stamina = Math.round(
+      54 * diff.gridStamina * (opts.difficulty === 'hard' ? 1.04 : opts.difficulty === 'normal' ? 0.56 : 1)
+    );
+    const cfg: GridConfig = {
       version: 1,
       seed: opts.seed,
+      variant: opts.variant,
       kind: 'grid',
-      title: opts.title ?? `${theme.label}·暗影行动`,
+      title: opts.title ?? text.title,
       theme: theme.id,
       difficulty: opts.difficulty,
-      tagline: `取回 ${requireTreasures} 件${theme.gridSkin.treasureName}，从${theme.gridSkin.exitName}撤离`,
-      description: `${theme.desc} 潜入禁区，避开${theme.gridSkin.guardName}的视野，收集宝物后撤离。体力有限，每一步都要计划。`,
+      tagline: text.tagline,
+      description: text.description,
       parsedFrom: opts.parsedFrom,
       width,
       height,
@@ -353,15 +382,26 @@ export function buildGridConfig(opts: GenOptions): GridConfig {
       guards,
       stamina,
       requireTreasures,
-      startItems: { smoke: opts.difficulty === 'easy' ? 2 : 1, cloak: rng.chance(0.5) ? 1 : 0 },
+      startItems: { smoke: 2, cloak: opts.difficulty === 'easy' ? 1 : 0 },
       moveCost: 1,
     };
+    // 体力至少要够走完最短取宝路线（留一成余量绕守卫）
+    const route = gridSolvable(cfg);
+    if (!route.solvable) continue;
+    cfg.stamina = Math.min(99, Math.max(cfg.stamina, Math.ceil(route.steps! * cfg.moveCost * 1.1)));
+    return cfg;
   }
   // 30 次都失败几乎不可能(兜底：空旷地图)
-  return fallbackGrid(opts, theme, width, height);
+  return fallbackGrid(opts, theme, width, height, text);
 }
 
-function fallbackGrid(opts: GenOptions, theme: Theme, width: number, height: number): GridConfig {
+function fallbackGrid(
+  opts: GenOptions,
+  theme: Theme,
+  width: number,
+  height: number,
+  text: { title: string; tagline: string; description: string }
+): GridConfig {
   const rows: string[] = [];
   for (let y = 0; y < height; y++) rows.push(new Array(width).fill('.').join(''));
   const rowS = rows[1].split('');
@@ -378,12 +418,13 @@ function fallbackGrid(opts: GenOptions, theme: Theme, width: number, height: num
   return {
     version: 1,
     seed: opts.seed,
+    variant: opts.variant,
     kind: 'grid',
-    title: opts.title ?? `${theme.label}·暗影行动`,
+    title: opts.title ?? text.title,
     theme: theme.id,
     difficulty: opts.difficulty,
-    tagline: '取回宝物并撤离',
-    description: theme.desc,
+    tagline: text.tagline,
+    description: text.description,
     parsedFrom: opts.parsedFrom,
     width,
     height,
@@ -404,141 +445,4 @@ function fallbackGrid(opts: GenOptions, theme: Theme, width: number, height: num
     startItems: { smoke: 1, cloak: 0 },
     moveCost: 1,
   };
-}
-
-/* ------- 地图生成辅助 ------- */
-interface Room {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function roomCenter(r: Room): Cell {
-  return { x: Math.floor(r.x + r.w / 2), y: Math.floor(r.y + r.h / 2) };
-}
-function key(c: Cell): string {
-  return `${c.x},${c.y}`;
-}
-
-function generateMap(rng: Rng, width: number, height: number): { rooms: Room[]; walk: Cell[] } | null {
-  const grid: string[][] = Array.from({ length: height }, () => new Array(width).fill('#'));
-  const rooms: Room[] = [];
-  for (let attempt = 0; attempt < 40 && rooms.length < 6; attempt++) {
-    const w = rng.int(3, 6),
-      h = rng.int(2, 4);
-    const x = rng.int(1, width - w - 1),
-      y = rng.int(1, height - h - 1);
-    const r = { x, y, w, h };
-    if (rooms.some((o) => x < o.x + o.w + 1 && x + w + 1 > o.x && y < o.y + o.h + 1 && y + h + 1 > o.y)) continue;
-    rooms.push(r);
-    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) grid[yy][xx] = '.';
-  }
-  if (rooms.length < 3) return null;
-  const carve = (c: Cell) => {
-    if (c.y > 0 && c.y < height - 1 && c.x > 0 && c.x < width - 1) grid[c.y][c.x] = '.';
-  };
-  for (let i = 1; i < rooms.length; i++) {
-    const a = roomCenter(rooms[i - 1]),
-      b = roomCenter(rooms[i]);
-    let cx = a.x,
-      cy = a.y;
-    while (cx !== b.x) {
-      carve({ x: cx + Math.sign(b.x - cx), y: cy });
-      cx += Math.sign(b.x - cx);
-    }
-    while (cy !== b.y) {
-      carve({ x: cx, y: cy + Math.sign(b.y - cy) });
-      cy += Math.sign(b.y - cy);
-    }
-  }
-  // 1-2 条额外环路
-  for (let i = 0; i < rng.int(1, 2) && rooms.length > 2; i++) {
-    const a = roomCenter(rng.pick(rooms)),
-      b = roomCenter(rng.pick(rooms));
-    let cx = a.x,
-      cy = a.y;
-    while (cy !== b.y) {
-      carve({ x: cx, y: cy + Math.sign(b.y - cy) });
-      cy += Math.sign(b.y - cy);
-    }
-    while (cx !== b.x) {
-      carve({ x: cx + Math.sign(b.x - cx), y: cy });
-      cx += Math.sign(b.x - cx);
-    }
-  }
-  const walk: Cell[] = [];
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (grid[y][x] === '.') walk.push({ x, y });
-  return { rooms, walk };
-}
-
-function isCorridor(map: { rooms: Room[] }, c: Cell, width: number, height: number): boolean {
-  const inRoom = map.rooms.some((r) => c.x >= r.x && c.x < r.x + r.w && c.y >= r.y && c.y < r.y + r.h);
-  if (inRoom) return false;
-  if (c.x <= 0 || c.x >= width - 1 || c.y <= 0 || c.y >= height - 1) return false;
-  return true;
-}
-
-function bfs(walk: Cell[], from: Cell, width: number, height: number, blocked?: Set<string>): number[] {
-  const dist = new Array(width * height).fill(undefined) as (number | undefined)[];
-  const walkSet = new Set(walk.map(key));
-  const q: Cell[] = [from];
-  dist[from.y * width + from.x] = 0;
-  while (q.length) {
-    const c = q.shift()!;
-    const d = dist[c.y * width + c.x]!;
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const) {
-      const n = { x: c.x + dx, y: c.y + dy };
-      const k = key(n);
-      if (!walkSet.has(k) || blocked?.has(k)) continue;
-      if (n.x < 0 || n.y < 0 || n.x >= width || n.y >= height) continue;
-      if (dist[n.y * width + n.x] !== undefined) continue;
-      dist[n.y * width + n.x] = d + 1;
-      q.push(n);
-    }
-  }
-  return dist as number[];
-}
-
-function pickFar(
-  rng: Rng,
-  cells: Cell[],
-  dist: number[],
-  width: number,
-  minD: number,
-  taken: Set<string>
-): Cell | null {
-  const candidates = cells.filter((c) => !taken.has(key(c)) && (dist[c.y * width + c.x] ?? 0) >= minD);
-  if (!candidates.length) return null;
-  return rng.pick(candidates);
-}
-
-/** 从 spawn 做受限随机游走，生成相邻连接的巡逻路径点(全程踩在可走瓦片上) */
-function patrolPath(rng: Rng, walk: Cell[], spawn: Cell, width: number, height: number, maxLen: number): Cell[] {
-  const walkSet = new Set(walk.map(key));
-  const path: Cell[] = [spawn];
-  let cur = spawn;
-  for (let i = 1; i < maxLen; i++) {
-    const options = (
-      [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const
-    )
-      .map(([dx, dy]) => ({ x: cur.x + dx, y: cur.y + dy }))
-      .filter((c) => walkSet.has(key(c)) && c.x > 0 && c.y > 0 && c.x < width - 1 && c.y < height - 1);
-    if (!options.length) break;
-    const next = rng.pick(options);
-    if (path.some((c) => c.x === next.x && c.y === next.y)) break; // 成环则停
-    path.push(next);
-    cur = next;
-  }
-  return path;
 }

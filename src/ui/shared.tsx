@@ -1,16 +1,25 @@
-import type { ReactNode, CSSProperties } from 'react';
-import type { GameKind } from '../core/schema';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import type { GameConfig, GameKind } from '../core/schema';
+import { shareUrlFor, compactShareUrl } from '../core/share';
 import { THEME_MAP } from '../core/content';
+import { PixelIcon, type IconName } from './pixelIcons';
+import { animateEndCard } from './adapters/motionFx';
 
 export function KindBadge({ kind }: { kind: GameKind }) {
-  const map = {
-    card: { label: '卡牌构筑', cls: 'badge-card' },
-    build: { label: '经营策略', cls: 'badge-build' },
-    grid: { label: '潜行探索', cls: 'badge-grid' },
-    dice: { label: '骰子对决', cls: 'badge-dice' },
-  } as const;
+  const map: Record<GameKind, { label: string; cls: string; icon: IconName }> = {
+    card: { label: '卡牌构筑', cls: 'badge-card', icon: 'card' },
+    build: { label: '经营策略', cls: 'badge-build', icon: 'build' },
+    grid: { label: '潜行探索', cls: 'badge-grid', icon: 'stealth' },
+    dice: { label: '骰子对决', cls: 'badge-dice', icon: 'dice' },
+    rhythm: { label: '节奏打击', cls: 'badge-rhythm', icon: 'music' },
+    puzzle: { label: '点灯解谜', cls: 'badge-puzzle', icon: 'spark' },
+  };
   const m = map[kind];
-  return <span className={`badge ${m.cls}`}>{m.label}</span>;
+  return (
+    <span className={`badge ${m.cls}`}>
+      <PixelIcon name={m.icon} size={12} /> {m.label}
+    </span>
+  );
 }
 
 export function ThemeDot({ themeId }: { themeId: string }) {
@@ -123,6 +132,117 @@ export function LogFeed({ log, height }: { log: { text: string; kind: string }[]
           {l.text}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** 当前这一局的配置，供结算面板生成“同一局”的分享链接。 */
+export const ShareContext = createContext<GameConfig | null>(null);
+
+function ChallengeButton({ title, art }: { title: string; art?: string }) {
+  const cfg = useContext(ShareContext);
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [short, setShort] = useState<string | null>(null);
+  // 先压好链接：点击后再等异步结果，部分浏览器会拒绝写剪贴板
+  useEffect(() => {
+    if (cfg) void compactShareUrl(cfg, window.location.origin, window.location.pathname).then(setShort);
+  }, [cfg]);
+  if (!cfg) return null;
+  const url = short ?? shareUrlFor(cfg, window.location.origin, window.location.pathname);
+  const text = `我刚玩了「${cfg.title}」：${title}。${art ? `\n${art}\n` : ''}同一局，你来试试？`;
+  const local = window.location.protocol === 'file:';
+  const sentence = `句子「${cfg.parsedFrom ?? cfg.title}」种子 ${cfg.seed}`;
+  const send = async () => {
+    try {
+      if (local) {
+        // 本地单文件没有可点开的网址，发句子和种子，对方能开出同一局
+        await navigator.clipboard.writeText(`${text} ${sentence}`);
+      } else if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: cfg.title, text, url });
+        return;
+      } else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+      }
+      setState('copied');
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setState('manual');
+    }
+  };
+  return (
+    <>
+      <Btn onClick={send}>{state === 'copied' ? '已复制，去发给朋友' : '发给朋友挑战'}</Btn>
+      {state === 'manual' && (
+        <input
+          className="share-manual"
+          readOnly
+          value={local ? sentence : url}
+          onFocus={(e) => e.target.select()}
+          aria-label="分享链接"
+        />
+      )}
+    </>
+  );
+}
+
+/** 六个内核共用的结算面板：徽章 + 标题 + 得分明细 + 两个出口。 */
+export function EndOverlay({
+  win,
+  title,
+  lines,
+  onRestart,
+  onExit,
+  restartLabel = '再来一局（新种子）',
+  seed,
+  art,
+}: {
+  art?: string;
+  win: boolean;
+  title: string;
+  lines: string[];
+  onRestart: () => void;
+  onExit: () => void;
+  restartLabel?: string;
+  seed?: number;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    animateEndCard(cardRef.current);
+  }, []);
+  const cfg = useContext(ShareContext);
+  // 带着上一句回大厅，改几个字就能开下一盒
+  const remix = () => {
+    try {
+      if (cfg?.parsedFrom) sessionStorage.setItem('ola.remix', cfg.parsedFrom);
+    } catch {
+      /* 存不了就空着大厅 */
+    }
+    onExit();
+  };
+  return (
+    <div className="overlay">
+      <div ref={cardRef} className={`end-card ${win ? 'end-win' : 'end-lose'}`}>
+        <div className="end-badge">
+          <PixelIcon name={win ? 'trophy' : 'skull'} size={32} />
+        </div>
+        <div className="end-title">{title}</div>
+        <div className="end-verdict">
+          {win ? '漂亮的一局' : '再接再厉'}
+          {typeof seed === 'number' ? ` · 种子 ${seed}` : ''}
+        </div>
+        <ul className="end-stats">
+          {lines.map((l, i) => (
+            <li key={i}>{l}</li>
+          ))}
+        </ul>
+        {art && <pre className="result-art">{art}</pre>}
+        <div className="end-actions">
+          <Btn variant="primary" onClick={onRestart}>
+            {restartLabel}
+          </Btn>
+          <ChallengeButton title={title} art={art} />
+          <Btn onClick={remix}>改一句再玩</Btn>
+        </div>
+      </div>
     </div>
   );
 }

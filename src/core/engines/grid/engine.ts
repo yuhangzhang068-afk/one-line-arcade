@@ -117,6 +117,7 @@ export class GridEngine {
   /* ---------------- 视野计算 ---------------- */
   /** 守卫视野锥(考虑墙/门/烟雾遮挡)。供引擎与渲染共用。 */
   guardVisionCells(g: GuardState): Cell[] {
+    const smoked = (x: number, y: number) => this.run.smokeClouds.some((s) => s.x === x && s.y === y);
     const out: Cell[] = [];
     for (let y = 0; y < this.cfg.height; y++) {
       for (let x = 0; x < this.cfg.width; x++) {
@@ -128,7 +129,7 @@ export class GridEngine {
         const len = Math.hypot(dx, dy);
         const dot = (dx * g.dirX + dy * g.dirY) / (len || 1);
         if (dot < 0.7) continue;
-        if (this.hasLineOfSight(g.x, g.y, x, y)) out.push({ x, y });
+        if (!smoked(x, y) && this.hasLineOfSight(g.x, g.y, x, y)) out.push({ x, y });
       }
     }
     return out;
@@ -175,6 +176,7 @@ export class GridEngine {
   isPlayerSeenBy(g: GuardState): boolean {
     if (this.run.cloakTurns > 0) return false;
     const { x, y } = this.run.player;
+    if (this.run.smokeClouds.some((s) => s.x === x && s.y === y)) return false;
     const dx = x - g.x,
       dy = y - g.y;
     const dist = Math.abs(dx) + Math.abs(dy);
@@ -247,7 +249,7 @@ export class GridEngine {
     }
     this.run.items.smoke--;
     this.run.smokeClouds.push({ x: this.run.player.x, y: this.run.player.y, turns: 3 });
-    this.log('投掷烟雾弹！视野被遮蔽了', 'good');
+    this.log('投掷烟雾弹！这一步和下一步，守卫看不进脚下这格', 'good');
     this.afterPlayerAction();
     return true;
   }
@@ -260,7 +262,7 @@ export class GridEngine {
     }
     this.run.items.cloak--;
     this.run.cloakTurns = 3;
-    this.log('披上斗篷，身形隐没在阴影中(3回合)', 'good');
+    this.log('披上斗篷，这一步和下一步守卫看不见你', 'good');
     this.afterPlayerAction();
     return true;
   }
@@ -337,6 +339,10 @@ export class GridEngine {
       if (this.run.phase !== 'playing') break;
       const seen = this.isPlayerSeenBy(g);
       if (seen) {
+        if (this.cfg.variant === 'ghost') {
+          this.lose(`${g.name} 看见你了——无痕行动失败`);
+          return;
+        }
         const dist = Math.abs(this.run.player.x - g.x) + Math.abs(this.run.player.y - g.y);
         g.suspicion += dist <= 2 ? 48 : 32;
         g.alerted = true;
@@ -352,7 +358,8 @@ export class GridEngine {
     // 玩家视野合并
     const vis = this.computePlayerVision(this.run.player);
     for (let y = 0; y < this.cfg.height; y++)
-      for (let x = 0; x < this.cfg.width; x++) if (vis[y][x]) this.run.discovered[y][x] = true;
+      for (let x = 0; x < this.cfg.width; x++)
+        this.run.discovered[y][x] = vis[y][x] || (this.cfg.variant !== 'dark' && this.run.discovered[y][x]);
     // 回合上限(防呆滞死局)
     if (this.run.turn >= this.run.maxTurns) {
       this.lose('行动过于迟缓，行动组撤销了任务');
@@ -366,13 +373,13 @@ export class GridEngine {
   private win() {
     this.run.phase = 'won';
     this.run.outcome = 'win';
-    this.log(`🏆 得手！带着 ${this.run.treasures} 件宝物撤离成功`, 'good');
+    this.log(`得手！带着 ${this.run.treasures} 件宝物撤离成功`, 'good');
   }
   private lose(reason: string) {
     this.run.phase = 'lost';
     this.run.outcome = 'lose';
     this.run.loseReason = reason;
-    this.log(`💀 ${reason}`, 'bad');
+    this.log(`任务失败：${reason}`, 'bad');
   }
 
   /** 疑心度最高的守卫(UI 提示) */

@@ -1,0 +1,21 @@
+SFX samples in this folder
+==========================
+
+来源 / Source: SFX Kit by Wyzowl — https://github.com/wyzowl/sfx-kit
+分发 / Packaged via: @fastmotion/sfx 0.7.0 (https://www.npmjs.com/package/@fastmotion/sfx)
+许可证 / License: CC0 1.0 Universal（公有领域贡献，无署名要求）
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+本目录的 *.wav 由上述 FLAC 采样转码为 22.05 kHz 单声道 16-bit PCM WAV（afconvert），未改变内容含义。
+
+文件对应关系：
+  coin.wav   <- sounds/money/money-coin-drop.flac
+  cart.wav   <- sounds/mechanical/mechanical-latch-heavy.flac
+  win.wav    <- sounds/celebration/celebration-popper.flac
+  lose.wav   <- sounds/impacts/impact-deep-firm.flac
+  card.wav   <- sounds/money/money-card-tap.flac
+  build.wav  <- sounds/impacts/impact-light-firm.flac
+  grid.wav   <- sounds/interface/click-snap-soft.flac
+  dice.wav   <- sounds/mechanical/mechanical-ratchet-light.flac
+  rhythm.wav <- sounds/interface/click-snap-firm.flac
+  puzzle.wav <- sounds/interface/click-toggle-on-soft.flac

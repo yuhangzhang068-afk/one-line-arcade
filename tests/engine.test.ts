@@ -7,10 +7,11 @@ import { parseIdea } from '../src/core/generator/parser';
 import { PRESET_IDEAS } from '../src/core/generator/presets';
 import { CardEngine } from '../src/core/engines/card/engine';
 import { cardBotDecide, applyBotAction, simulateCardRun } from '../src/core/engines/card/bot';
-import { BuildEngine } from '../src/core/engines/build/engine';
+import { BuildEngine, catOf } from '../src/core/engines/build/engine';
+import { simulateBuildRun } from '../src/core/engines/build/bot';
 import { GridEngine } from '../src/core/engines/grid/engine';
 import { gridBotDecide } from '../src/core/engines/grid/bot';
-import { gridSolvable } from '../scripts/gridSolvability';
+import { gridSolvable } from '../src/core/engines/grid/solvable';
 import { validateImported } from '../src/state/library';
 
 describe('RNG 可复现性', () => {
@@ -73,7 +74,7 @@ describe('Schema 校验', () => {
 });
 
 describe('离线解析器', () => {
-  it('15套预置创意全部产出合法配置', () => {
+  it('全部预置创意产出合法配置', () => {
     for (const p of PRESET_IDEAS) {
       const r = parseIdea(p.idea, p.overrides, p.seed);
       const v = validateGameConfig(r.config);
@@ -90,7 +91,7 @@ describe('离线解析器', () => {
   it('不支持的玩法给出说明并转化', () => {
     const r = parseIdea('来一款射击游戏', {}, 5);
     expect(r.unsupported.length).toBeGreaterThan(0);
-    expect(['card', 'build', 'grid']).toContain(r.config.kind);
+    expect(['card', 'build', 'grid', 'dice', 'rhythm', 'puzzle']).toContain(r.config.kind);
   });
   it('抽到吸血关键词 → 饮血特性', () => {
     const r = parseIdea('末日废墟斗兽场，抽卡求生，我的武器会吸血', {}, 1112);
@@ -100,6 +101,18 @@ describe('离线解析器', () => {
     const a = parseIdea('海盗孤岛寻宝，躲避卫兵', {}, 777).config;
     const b = parseIdea('海盗孤岛寻宝，躲避卫兵', {}, 777).config;
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+  it('带场景词的卡牌句子仍判为卡牌', () => {
+    expect(parseIdea('地牢里抽牌打怪', {}, 1).config.kind).toBe('card');
+  });
+  it('越界种子被归一化，不会无限递归', () => {
+    for (const seed of [2623562432, -5, 1.9, 1e21]) {
+      const r = parseIdea('赛博朋克酒馆里的骰子对决', {}, seed);
+      expect(Number.isInteger(r.config.seed)).toBe(true);
+      expect(r.config.seed).toBeGreaterThanOrEqual(0);
+      expect(r.config.seed).toBeLessThanOrEqual(2147483647);
+      expect(validateGameConfig(r.config).ok).toBe(true);
+    }
   });
 });
 
@@ -160,62 +173,35 @@ describe('卡牌内核', () => {
   });
 });
 
-describe('经营内核', () => {
-  const cfg = buildBuildConfig({ seed: 7, themeId: 'farm', difficulty: 'normal', turns: 14 });
-  it('初始资源与配置一致', () => {
+describe('经营内核（九宫格小镇）', () => {
+  const cfg = buildBuildConfig({ seed: 7, themeId: 'farm', difficulty: 'normal' });
+  it('开局是空地、三个不同类的候选', () => {
     const e = new BuildEngine(cfg);
-    expect(e.run.res.gold).toBe(cfg.start.gold);
-    expect(e.run.res.pop).toBe(cfg.start.pop);
+    expect(e.run.board.every((c) => c === null)).toBe(true);
+    expect(new Set(e.run.offers.map(catOf)).size).toBe(3);
   });
-  it('钱不够不能建造', () => {
+  it('占用的地块与越界下标不能放', () => {
     const e = new BuildEngine(cfg);
-    e.run.res.gold = 0;
-    expect(e.build('shrine')).toBe(false);
+    expect(e.place(0, 4)).toBe(true);
+    expect(e.place(0, 4)).toBe(false);
+    expect(e.place(7, 0)).toBe(false);
   });
-  it('建造上限生效', () => {
+  it('预览分数等于实际得分', () => {
     const e = new BuildEngine(cfg);
-    e.run.res.gold = 999;
-    e.run.res.materials = 999;
-    for (let i = 0; i < 8; i++) e.build('farm');
-    expect(e.build('farm')).toBe(false);
-  });
-  it('回合推进后阶段回到 plan', () => {
-    const e = new BuildEngine(cfg);
-    e.endTurn();
-    expect(['plan', 'event', 'ended']).toContain(e.run.phase);
-  });
-  it('抉择事件必须暂停回合等待玩家', () => {
-    // 找一个会出 choice 事件的种子
-    for (let seed = 1; seed <= 30; seed++) {
-      const c = buildBuildConfig({ seed, themeId: 'farm', difficulty: 'normal', turns: 14 });
-      const e = new BuildEngine(c);
-      for (let t = 0; t < 5; t++) {
-        e.endTurn();
-        if (e.run.phase === 'event') {
-          expect(e.run.pendingEvent).not.toBeNull();
-          expect(e.run.pendingEvent!.spec.mode).toBe('choice');
-          e.eventChoice(0);
-          expect(['plan', 'ended']).toContain(e.run.phase);
-          return;
-        }
-        if (e.run.outcome) return;
-      }
+    while (!e.run.outcome) {
+      const cell = e.run.board.indexOf(null);
+      const gain = e.preview(0, cell)!.gain;
+      const before = e.run.score;
+      e.place(0, cell);
+      expect(e.run.score - before).toBe(gain);
     }
-    throw new Error('30 个种子内未出现抉择事件(概率异常)');
   });
-  it('买不起任何选项时事件自动作罢(不死锁)', () => {
-    const c = buildBuildConfig({ seed: 3, themeId: 'farm', difficulty: 'normal', turns: 14 });
-    const e = new BuildEngine(c);
-    for (let t = 0; t < 8 && !e.run.outcome; t++) {
-      e.endTurn();
-      if (e.run.phase === 'event') {
-        e.run.res.gold = 0;
-        e.run.res.food = 0;
-        e.run.res.materials = 0;
-        const ok = e.eventChoice(0);
-        expect(ok).toBe(true);
-        expect(['plan', 'ended']).toContain(e.run.phase);
-        return;
+  it('放满九格必然结算，且目标可达（40种子×3难度）', () => {
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const r = simulateBuildRun(buildBuildConfig({ seed, themeId: 'farm', difficulty }), 1);
+        expect(r.finished).toBe(true);
+        expect(r.outcome).toBe('win');
       }
     }
   });
@@ -235,7 +221,7 @@ describe('网格内核', () => {
   it('墙不可通行', () => {
     const cfg = buildGridConfig({ seed: 1, themeId: 'dungeon', difficulty: 'normal' });
     const e = new GridEngine(cfg);
-    const before = JSON.stringify(e.snapshot());
+    const before = e.snapshot();
     // 找一个方向是墙
     const dirs = [
       [1, 0],
@@ -243,13 +229,20 @@ describe('网格内核', () => {
       [0, 1],
       [0, -1],
     ] as const;
+    let checked = false;
     for (const [dx, dy] of dirs) {
       if (e.canMove(dx, dy) === '那是墙') {
-        e.move(dx, dy);
-        expect(JSON.stringify(e.snapshot())).toBe(before);
-        return;
+        checked = true;
+        expect(e.move(dx, dy)).toBe(false);
+        const after = e.snapshot();
+        // 撞墙只记一条警告日志：位置/体力/回合都不能变
+        expect(after.player).toEqual(before.player);
+        expect(after.stamina).toBe(before.stamina);
+        expect(after.turn).toBe(before.turn);
+        break;
       }
     }
+    expect(checked).toBe(true);
   });
   it('体力耗尽 → 失败', () => {
     const cfg: any = buildGridConfig({ seed: 2, themeId: 'dungeon', difficulty: 'normal' });

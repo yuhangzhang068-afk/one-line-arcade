@@ -5,7 +5,16 @@
  */
 import type { Difficulty, GameKind, GameConfig, PerkId } from '../schema';
 import { validateGameConfig } from '../schema';
-import { buildCardConfig, buildBuildConfig, buildGridConfig, buildDiceConfig } from './builders';
+import { pickVariant } from '../variants';
+import { THEMES } from '../themes';
+import {
+  buildCardConfig,
+  buildBuildConfig,
+  buildGridConfig,
+  buildDiceConfig,
+  buildRhythmConfig,
+  buildPuzzleConfig,
+} from './builders';
 
 /* ---------------- 关键词表 ---------------- */
 const KIND_KEYWORDS: Record<GameKind, [string, number][]> = {
@@ -13,6 +22,8 @@ const KIND_KEYWORDS: Record<GameKind, [string, number][]> = {
     ['卡牌', 5],
     ['牌组', 4],
     ['抽卡', 4],
+    ['抽牌', 5],
+    ['出牌', 4],
     ['爬塔', 4],
     ['构筑', 3],
     ['卡', 3],
@@ -97,6 +108,29 @@ const KIND_KEYWORDS: Record<GameKind, [string, number][]> = {
     ['哨兵', 3],
     ['无人机', 2],
   ],
+  rhythm: [
+    ['节奏', 6],
+    ['音游', 6],
+    ['节拍', 5],
+    ['音乐', 4],
+    ['打歌', 5],
+    ['跳舞机', 5],
+    ['鼓点', 4],
+    ['旋律', 3],
+    ['rhythm', 5],
+  ],
+  puzzle: [
+    ['解谜', 6],
+    ['点灯', 6],
+    ['灯阵', 6],
+    ['拼图', 5],
+    ['机关', 4],
+    ['谜题', 5],
+    ['推箱子', 4],
+    ['华容道', 4],
+    ['数独', 4],
+    ['puzzle', 5],
+  ],
 };
 
 const THEME_KEYWORDS: [string, string[]][] = [
@@ -105,8 +139,8 @@ const THEME_KEYWORDS: [string, string[]][] = [
   ['pirate', ['海盗', '海岛', '宝藏', '航海', '水手', '藏宝', '孤岛', '帆船', 'pirate']],
   ['wuxia', ['武侠', '江湖', '剑客', '门派', '侠客', '武林', '客栈', '镖局', '内力']],
   ['apocalypse', ['末日', '废土', '丧尸', '辐射', '幸存者', '避难所', '灾变', '病毒', 'apocalypse']],
-  ['farm', ['农场', '田园', '种田', '庄稼', '丰收', '农田', '牧歌', '牧场']],
-  ['kingdom', ['王国', '城堡', '国王', '帝国', '王座', '领地', '骑士', '行省', '王室']],
+  ['farm', ['农场', '田园', '种田', '庄稼', '丰收', '农田', '牧歌', '牧场', '面包', '面包店', '烘焙', '村庄']],
+  ['kingdom', ['王国', '城堡', '国王', '帝国', '王座', '领地', '骑士', '行省', '王室', '中世纪', '酒馆', '商队']],
   ['cyber', ['赛博', '黑客', '霓虹', '机器人', '义体', '机械', 'ai', '人工智能', '数据', '网络']],
   ['horror', ['恐怖', '鬼屋', '诅咒', '凶宅', '怨灵', '午夜', '幽灵', '惊魂']],
   ['campus', ['校园', '考试', '学校', '社团', '学分', '大学', '课堂', '同学']],
@@ -139,18 +173,6 @@ const UNSUPPORTED_GENRES: [string, string[], GameKind, string][] = [
     ['赛车', '竞速', '跑圈', '漂移'],
     'grid',
     '竞速玩法需要实时物理。已转化为网格探索：在有限的体力预算下规划最短路线，一样分秒必争。',
-  ],
-  [
-    '解谜/推箱子',
-    ['推箱子', '解谜', '数独', '华容道'],
-    'grid',
-    '纯解谜关卡需要专门的谜题编辑器。已转化为网格探索：机关、钥匙与守卫视野构成空间谜题。',
-  ],
-  [
-    '音游/节奏',
-    ['音游', '节奏', '跳舞机', '节拍'],
-    'card',
-    '节奏判定依赖实时输入。已转化为卡牌构筑：每回合的出牌组合就是你的「连段」。',
   ],
   [
     '多人对战',
@@ -205,6 +227,7 @@ export interface ParseOverrides {
   sacrificePerFloor?: boolean;
   perk?: PerkId | null;
   title?: string;
+  variant?: string;
 }
 
 export interface ParseResult {
@@ -224,15 +247,21 @@ export interface ParseResult {
   };
 }
 
-export function parseIdea(input: string, overrides: ParseOverrides = {}, seedBase?: number): ParseResult {
-  const text = input.trim().toLowerCase();
+export function parseIdea(input: string, overrides: ParseOverrides = {}, seedBase?: number, attempt = 0): ParseResult {
+  // 与 schema 的 parsedFrom 上限一致：超长输入截断到 500 字，避免回退路径无限递归
+  const rawInput = input.slice(0, 500);
+  const text = rawInput.trim().toLowerCase();
   const notes: string[] = [];
   const unsupported: string[] = [];
-  const seed = overrides.seed ?? seedBase ?? Math.floor(Math.random() * 2147483647);
+  const rawSeed = overrides.seed ?? seedBase ?? Math.floor(Math.random() * 2147483647);
+  const seed = Number.isFinite(rawSeed)
+    ? Math.abs(Math.trunc(rawSeed)) % 2147483648
+    : Math.floor(Math.random() * 2147483647);
 
   /* 1. 玩法类型识别 */
-  const kindScores: Record<GameKind, number> = { card: 0, build: 0, grid: 0, dice: 0 };
-  for (const kind of ['card', 'build', 'grid', 'dice'] as GameKind[]) {
+  const kinds = Object.keys(KIND_KEYWORDS) as GameKind[];
+  const kindScores = Object.fromEntries(kinds.map((k) => [k, 0])) as Record<GameKind, number>;
+  for (const kind of kinds) {
     for (const [kw, w] of KIND_KEYWORDS[kind]) {
       if (text.includes(kw)) kindScores[kind] += w;
     }
@@ -251,8 +280,9 @@ export function parseIdea(input: string, overrides: ParseOverrides = {}, seedBas
   let detectedKind: GameKind = overrides.kind ?? 'card';
   if (!overrides.kind) {
     const best = (Object.entries(kindScores) as [GameKind, number][]).sort((a, b) => b[1] - a[1])[0];
-    detectedKind = best[1] > 0 ? best[0] : 'card';
-    if (best[1] === 0) notes.push('没有识别到明确的玩法关键词，默认使用「卡牌构筑」内核。你可以在下方手动切换类型。');
+    // 认不出时给最容易上手的一种
+    detectedKind = best[1] > 0 ? best[0] : 'build';
+    if (best[1] === 0) notes.push('没有识别到明确的玩法关键词，默认开一局「九宫格小镇」。你可以在下方手动切换类型。');
   }
 
   /* 2. 主题识别 */
@@ -263,8 +293,13 @@ export function parseIdea(input: string, overrides: ParseOverrides = {}, seedBas
     ).sort((a, b) => b[1] - a[1]);
     if (themeScores[0][1] > 0) detectedTheme = themeScores[0][0];
     else {
-      detectedTheme = 'dungeon';
-      notes.push('没有识别到明确的题材，使用了「幽暗地城」作为默认主题。');
+      // 没有题材关键词时不再永远落回「幽暗地城」：按输入文本哈希稳定地选一个非地城主题（同种子可复现）。
+      const pool = THEMES.filter((t) => t.id !== 'dungeon');
+      let h = 0;
+      for (let i = 0; i < input.length; i++) h = (h * 31 + input.charCodeAt(i)) >>> 0;
+      const pick = pool[h % pool.length];
+      detectedTheme = pick.id;
+      notes.push(`没有识别到明确的题材，按输入为你挑了「${pick.label}」；可在下方手动换题材。`);
     }
   }
 
@@ -341,24 +376,47 @@ export function parseIdea(input: string, overrides: ParseOverrides = {}, seedBas
     seed,
     themeId: detectedTheme,
     difficulty: detectedDifficulty,
-    parsedFrom: input.trim(),
+    parsedFrom: rawInput.trim(),
     floors: overrides.floors ?? detected.floors,
     turns: overrides.turns ?? detected.turns,
     treasures: overrides.treasures ?? detected.treasures,
     sacrificePerFloor: detected.sacrifice,
     perk: detected.perk,
     title: overrides.title,
+    variant: overrides.variant ?? pickVariant(detectedKind, rawInput.trim()),
   };
   let config: GameConfig;
   if (detectedKind === 'card') config = buildCardConfig(genOpts);
   else if (detectedKind === 'build') config = buildBuildConfig(genOpts);
   else if (detectedKind === 'grid') config = buildGridConfig(genOpts);
+  else if (detectedKind === 'rhythm') config = buildRhythmConfig(genOpts);
+  else if (detectedKind === 'puzzle') config = buildPuzzleConfig(genOpts);
   else config = buildDiceConfig(genOpts);
 
   // 保险：万一生成器产出了非法配置(内容池改动导致)，回退到默认参数重生成
+  // 超长输入按关键词识别仍可能带上非法参数，回退时清空所有可选覆盖且只重试一次
   let v = validateGameConfig(config);
   if (!v.ok) {
-    config = parseIdea(input, { ...overrides, floors: undefined, turns: undefined, treasures: undefined }, seed).config;
+    if (attempt > 0) throw new Error(`配置生成失败: ${v.errors.join('; ')}`);
+    config = parseIdea(
+      rawInput,
+      {
+        ...overrides,
+        floors: undefined,
+        turns: undefined,
+        treasures: undefined,
+        sacrificePerFloor: undefined,
+        perk: undefined,
+        difficulty: undefined,
+        themeId: undefined,
+        kind: undefined,
+        title: undefined,
+        variant: undefined,
+        seed: undefined,
+      },
+      seed,
+      attempt + 1
+    ).config;
     v = validateGameConfig(config);
     if (!v.ok) throw new Error(`配置生成失败: ${v.errors.join('; ')}`);
   }

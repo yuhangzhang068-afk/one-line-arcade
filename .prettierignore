@@ -7,3 +7,9 @@ blob-report/
 node_modules/
 package-lock.json
 docs/evidence/
+# 脚本生成物（由 simulate.ts / eval-generation.ts 写出，不手工维护）
+test-results.json
+docs/GENERATION_EVAL.md
+docs/generation-eval.json
+THIRD_PARTY_LICENSES.md
+dist-trial

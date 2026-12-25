@@ -1,31 +1,30 @@
-/** 可复现随机数：xmur3 字符串哈希 + mulberry32 PRNG。同一种子 ⇒ 同一序列。 */
+/**
+ * 可复现随机数适配层：底层采用成熟库 seedrandom（ARC4，MIT）做底层 PRNG，
+ * 对外保留项目原有的 Rng 接口（int/chance/pick/shuffle/fork/snapshot/restore）。
+ * 快照与恢复走 seedrandom 的 state 选项，快照为纯 JSON，可放进 boardgame.io 的 G 里撤销重放。
+ */
+import seedrandom from 'seedrandom';
 
-export function hashSeed(str: string): number {
-  let h = 1779033703 ^ str.length;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  h = Math.imul(h ^ (h >>> 16), 2246822507);
-  h = Math.imul(h ^ (h >>> 13), 3266489909);
-  return (h ^= h >>> 16) >>> 0;
+/** 可序列化的随机数状态（便于把 RNG 放进 boardgame.io 的 G 里存档/撤销）。 */
+export interface RngSnapshot {
+  state: seedrandom.State.Arc4;
+  uses: number;
 }
 
 export class Rng {
-  private state: number;
+  private prng: seedrandom.StatefulPRNG<seedrandom.State.Arc4>;
   private uses = 0;
+  private key: string;
 
   constructor(seed: string | number) {
-    this.state = typeof seed === 'number' ? seed >>> 0 : hashSeed(seed);
+    this.key = String(seed);
+    this.prng = seedrandom(this.key, { state: true });
   }
 
   /** [0,1) */
   next(): number {
     this.uses++;
-    let t = (this.state += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return this.prng();
   }
 
   /** [min,max] 含两端 */
@@ -53,11 +52,24 @@ export class Rng {
 
   /** 派生独立子流（互不干扰） */
   fork(tag: string): Rng {
-    return new Rng(`${this.state.toString(36)}:${tag}:${this.uses}`);
+    return new Rng(`${this.key}:${tag}:${this.uses}`);
   }
 
   get callCount(): number {
     return this.uses;
+  }
+
+  /** 导出内部状态（放进 boardgame.io 的 G 里，撤销/重放可复现） */
+  snapshot(): RngSnapshot {
+    return { state: this.prng.state(), uses: this.uses };
+  }
+
+  /** 从快照恢复（与 snapshot 配对使用） */
+  static restore(s: RngSnapshot): Rng {
+    const r = new Rng(0);
+    r.prng = seedrandom('', { state: s.state });
+    r.uses = s.uses;
+    return r;
   }
 }
 

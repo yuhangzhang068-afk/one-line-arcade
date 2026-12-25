@@ -5,7 +5,8 @@
 import type { CardConfig, CardEffect, EnemyAction, PerkId } from '../../schema';
 import { Rng } from '../../rng';
 import { effValue } from './helpers';
-export { enemyIntent } from './helpers';
+export { enemyIntent, vulnerableByTurn } from './helpers';
+import { enemyHit } from './helpers';
 
 export interface CardInstance {
   uid: number;
@@ -48,6 +49,8 @@ export interface Combat {
   exhaustPile: CardInstance[];
   perks: PerkId[];
   berserkApplied: boolean;
+  /** 本回合已打出的牌数（连击规则用） */
+  chain: number;
 }
 export type CardPhase = 'battle' | 'reward' | 'sacrifice' | 'campfire' | 'victory' | 'defeat';
 export interface LogLine {
@@ -137,7 +140,7 @@ export class CardEngine {
       uid: this.nextUid++,
       id: e.id,
       name: e.name,
-      art: e.art ?? '👹',
+      art: e.art ?? 'devl',
       hp: e.hp,
       maxHp: e.hp,
       pattern: e.pattern.map((a) => a.kind),
@@ -168,6 +171,7 @@ export class CardEngine {
       exhaustPile: [],
       perks: [...this.cfg.perks],
       berserkApplied: false,
+      chain: 0,
     };
     // 洗牌：上局的抽牌堆顺序继续使用，保持整局确定性
     combat.draw = this.rng.shuffle(this.run.deck);
@@ -193,7 +197,8 @@ export class CardEngine {
       cb.berserkApplied = true;
       this.log('【狂战】血脉贲张，力量+2', 'good');
     }
-    p.energy = p.energyMax;
+    p.energy = p.energyMax + (this.cfg.variant === 'bank' ? Math.min(3, p.energy) : 0);
+    cb.chain = 0;
     this.drawCards(this.cfg.player.draw + (cb.perks.includes('insight') ? 1 : 0));
   }
 
@@ -239,6 +244,7 @@ export class CardEngine {
     cb.player.energy -= def.cost;
     this.applyEffects(def.effects, inst.upgraded, targetUid);
     cb.hand.splice(idx, 1);
+    cb.chain++;
     if (def.type === 'power' || def.exhaust) cb.exhaustPile.push(inst);
     else cb.discard.push(inst);
     this.run.cardsPlayed++;
@@ -311,6 +317,7 @@ export class CardEngine {
   private damageEnemy(e: CombatEnemy, base: number) {
     const p = this.run.combat!.player;
     let dmg = base + p.strength;
+    if (this.cfg.variant === 'combo') dmg += this.run.combat!.chain;
     if (p.weak > 0) dmg = Math.floor(dmg * 0.75);
     if (e.vulnerable > 0) dmg = Math.floor(dmg * 1.5);
     const absorbed = Math.min(e.block, dmg);
@@ -376,9 +383,7 @@ export class CardEngine {
     switch (act.kind) {
       case 'attack':
       case 'heavy': {
-        let dmg = act.value + e.strength;
-        if (e.weak > 0) dmg = Math.floor(dmg * 0.75);
-        if (p.vulnerable > 0) dmg = Math.floor(dmg * 1.5);
+        const dmg = enemyHit(act.value, e.strength, e.weak, p.vulnerable);
         const absorbed = Math.min(p.block, dmg);
         p.block -= absorbed;
         p.hp -= dmg - absorbed;

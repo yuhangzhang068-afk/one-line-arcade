@@ -2,3 +2,10 @@ node_modules/
 dist/
 *.tsbuildinfo
 test-results/ coverage/ dist/ .cache/ node_modules/
+dist-trial/
+docs/evidence/
+docs/GENERATION_EVAL.md
+docs/generation-eval.json
+test-results.json
+coverage/
+test-results/

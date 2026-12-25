@@ -83,7 +83,8 @@ function dangerUnion(engine: GridEngine): Set<number> {
 }
 
 export function gridBotDecide(
-  engine: GridEngine
+  engine: GridEngine,
+  waitStreak = 0
 ): { t: 'move'; dx: number; dy: number } | { t: 'wait' } | { t: 'useSmoke' } {
   const run = engine.run;
   if (run.phase !== 'playing') return { t: 'wait' };
@@ -99,13 +100,23 @@ export function gridBotDecide(
       else if (tiles[y][x] === 'K') keys.push({ x, y });
     }
   const needTreasure = engine.cfg.requireTreasures - run.treasures;
-  const goalCells: Vec[] = needTreasure > 0 ? treasures : exits;
-  let pool = goalCells;
+  // 没钥匙时把钥匙也加入目标池：否则宝物在门后时 bot 会原地等到超时。
+  const needKey = run.keys <= 0 && keys.length > 0;
+  let pool: Vec[];
+  if (needTreasure > 0) pool = needKey ? [...keys, ...treasures] : treasures;
+  else if (needKey) pool = keys;
+  else pool = exits;
   if (!pool.length) pool = exits.length ? exits : keys; // 全拿完宝物但没出口标记(不可能)→兜底
   const vision = dangerUnion(engine);
 
   // 优先安全路径
   let path: Cell[] | null = safePath(engine, run.player, pool, vision, keys);
+  // 连续蛰伏太久（守卫把必经之路堵死）就放弃等待：有烟雾弹先放烟雾，否则硬闯最短路。
+  // 否则 bot 会一直等到 400 回合上限，把「打不过」伪装成「找不到路」。
+  if (!path && waitStreak >= 6) {
+    if (run.items.smoke > 0) return { t: 'useSmoke' };
+    path = bfsPath(engine, run.player, pool, true);
+  }
   if (!path) {
     // 未被发现时可以蛰伏等待守卫走远；已被看见则必须移动脱离
     const seen = engine.anyGuardSeesPlayer() !== null;
@@ -187,8 +198,10 @@ export function simulateGridRun(cfg: GridConfig, maxActions = 600) {
   let actions = 0;
   let stall = 0;
   let lastTurn = -1;
+  let waitStreak = 0;
   while (engine.run.phase === 'playing' && actions < maxActions) {
-    const a = gridBotDecide(engine);
+    const a = gridBotDecide(engine, waitStreak);
+    waitStreak = a.t === 'wait' ? waitStreak + 1 : 0;
     let ok = false;
     if (a.t === 'move') ok = engine.move(a.dx, a.dy);
     else if (a.t === 'useSmoke') ok = engine.useSmoke();

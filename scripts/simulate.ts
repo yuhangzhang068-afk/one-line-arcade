@@ -3,14 +3,21 @@
  * - 三内核 × 三难度 × 上百种子：必然终局、无数值非法、胜败分布合理
  * - 同种子复现一致性
  * - 网格地图可解性(状态空间搜索证明)
- * - 15 套预置配置全部可跑通
+ * - 全部预置配置可跑通
  * - 导出→导入→重放一致
- * 输出 TEST_REPORT.md 与 test-results.json
+ * 输出 docs/evidence/simulate-report.md 与 test-results.json
  *
  * 注意：自动化测试只验证「正确性与可完成性」，不能证明「好玩」。
  */
-import { writeFileSync } from 'node:fs';
-import { buildCardConfig, buildBuildConfig, buildGridConfig, buildDiceConfig } from '../src/core/generator/builders';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import {
+  buildCardConfig,
+  buildBuildConfig,
+  buildGridConfig,
+  buildDiceConfig,
+  buildRhythmConfig,
+  buildPuzzleConfig,
+} from '../src/core/generator/builders';
 import { validateGameConfig } from '../src/core/schema';
 import { parseIdea } from '../src/core/generator/parser';
 import { PRESET_IDEAS } from '../src/core/generator/presets';
@@ -18,7 +25,9 @@ import { simulateCardRun } from '../src/core/engines/card/bot';
 import { simulateBuildRun } from '../src/core/engines/build/bot';
 import { simulateGridRun } from '../src/core/engines/grid/bot';
 import { simulateDiceRun } from '../src/core/engines/dice/bot';
-import { gridSolvable } from './gridSolvability';
+import { simulateRhythmRun } from '../src/core/engines/rhythm/bot';
+import { simulatePuzzleRun } from '../src/core/engines/puzzle/bot';
+import { gridSolvable } from '../src/core/engines/grid/solvable';
 import { validateImported } from '../src/state/library';
 
 interface KindResult {
@@ -128,7 +137,7 @@ for (const diff of ['easy', 'normal', 'hard'] as const) {
       res.invalidState++;
       res.errors.push(`seed${seed}: 资源数值非法`);
     }
-    const ok = Object.values(r.engine.run.res).every((x) => Number.isFinite(x) && x >= 0);
+    const ok = Number.isFinite(r.engine.run.score) && r.engine.run.score >= 0;
     if (!ok) {
       res.invalidState++;
       res.errors.push(`seed${seed}: 终局资源为负`);
@@ -242,7 +251,99 @@ for (const diff of ['easy', 'normal', 'hard'] as const) {
   results.push(res);
 }
 
-/* ---------------- 15 套预置配置 ---------------- */
+/* ---------------- 节奏打击内核 ---------------- */
+for (const diff of ['easy', 'normal', 'hard'] as const) {
+  const N = diff === 'normal' ? 100 : 60;
+  const res: KindResult = {
+    kind: 'rhythm',
+    difficulty: diff,
+    seeds: N,
+    finished: 0,
+    wins: 0,
+    losses: 0,
+    stuck: 0,
+    invalidState: 0,
+    reproducible: 0,
+    reproducibleChecked: 0,
+    errors: [],
+  };
+  for (let seed = 1; seed <= N; seed++) {
+    const cfg = buildRhythmConfig({ seed, themeId: 'cyber', difficulty: diff });
+    const v = validateGameConfig(cfg);
+    if (!v.ok) {
+      res.errors.push(`seed${seed}: 配置非法 ${v.errors[0]}`);
+      continue;
+    }
+    const r = simulateRhythmRun(cfg);
+    if (!r.finished) {
+      res.stuck++;
+      res.errors.push(`seed${seed}: 未终局(actions=${r.actions})`);
+      continue;
+    }
+    res.finished++;
+    if (r.outcome === 'win') res.wins++;
+    else res.losses++;
+    if (r.invalidState) {
+      res.invalidState++;
+      res.errors.push(`seed${seed}: 音符或分数非法`);
+    }
+    if (res.reproducibleChecked < 20) {
+      res.reproducibleChecked++;
+      const r2 = simulateRhythmRun(cfg);
+      if (r2.outcome === r.outcome && r2.actions === r.actions && r2.accuracy === r.accuracy) res.reproducible++;
+      else res.errors.push(`seed${seed}: 复现不一致`);
+    }
+  }
+  results.push(res);
+}
+
+/* ---------------- 点灯解谜内核 ---------------- */
+for (const diff of ['easy', 'normal', 'hard'] as const) {
+  const N = diff === 'normal' ? 100 : 60;
+  const res: KindResult = {
+    kind: 'puzzle',
+    difficulty: diff,
+    seeds: N,
+    finished: 0,
+    wins: 0,
+    losses: 0,
+    stuck: 0,
+    invalidState: 0,
+    reproducible: 0,
+    reproducibleChecked: 0,
+    errors: [],
+  };
+  for (let seed = 1; seed <= N; seed++) {
+    const cfg = buildPuzzleConfig({ seed, themeId: 'dungeon', difficulty: diff });
+    const v = validateGameConfig(cfg);
+    if (!v.ok) {
+      res.errors.push(`seed${seed}: 配置非法 ${v.errors[0]}`);
+      continue;
+    }
+    const r = simulatePuzzleRun(cfg);
+    if (!r.finished) {
+      res.stuck++;
+      res.errors.push(`seed${seed}: 未终局(moves=${r.actions})`);
+      continue;
+    }
+    res.finished++;
+    if (r.outcome === 'win') res.wins++;
+    else res.losses++;
+    if (r.invalidState) {
+      res.invalidState++;
+      res.errors.push(`seed${seed}: 步数非法`);
+    }
+    if (res.reproducibleChecked < 20) {
+      res.reproducibleChecked++;
+      const r2 = simulatePuzzleRun(cfg);
+      if (r2.outcome === r.outcome && r2.actions === r.actions) res.reproducible++;
+      else res.errors.push(`seed${seed}: 复现不一致`);
+    }
+  }
+  results.push(res);
+}
+
+/* ---------------- 全部预置配置 ---------------- */
 const presetErrors: string[] = [];
 let presetOk = 0;
 for (const p of PRESET_IDEAS) {
@@ -272,10 +373,22 @@ for (const p of PRESET_IDEAS) {
         presetErrors.push(`${p.id}: 网格未终局`);
         continue;
       }
-    } else {
+    } else if (cfg.kind === 'dice') {
       const s = simulateDiceRun(cfg);
       if (!s.finished) {
         presetErrors.push(`${p.id}: 骰子未终局`);
+        continue;
+      }
+    } else if (cfg.kind === 'rhythm') {
+      const s = simulateRhythmRun(cfg);
+      if (!s.finished) {
+        presetErrors.push(`${p.id}: 节奏未终局`);
+        continue;
+      }
+    } else {
+      const s = simulatePuzzleRun(cfg);
+      if (!s.finished) {
+        presetErrors.push(`${p.id}: 解谜未终局`);
         continue;
       }
     }
@@ -306,6 +419,16 @@ reject('网格钥匙不足', { ...goodGrid, rows: goodGrid.rows.map((r: string) 
 const goodDice = buildDiceConfig({ seed: 1, themeId: 'dungeon', difficulty: 'normal' }) as any;
 reject('骰子轮数过低', { ...goodDice, rounds: 2 });
 reject('骰子敌方侵略性越界', { ...goodDice, enemy: { ...goodDice.enemy, aggression: 2 } });
+reject('骰子敌方生命越界', { ...goodDice, enemy: { ...goodDice.enemy, hp: 120 } });
+const goodRhythm = buildRhythmConfig({ seed: 1, themeId: 'cyber', difficulty: 'normal' }) as any;
+reject('节奏音符轨道越界', { ...goodRhythm, notes: goodRhythm.notes.map((n: any) => ({ ...n, lane: 9 })) });
+reject('节奏重复音符', { ...goodRhythm, notes: [...goodRhythm.notes, goodRhythm.notes[0]] });
+const goodPuzzle = buildPuzzleConfig({ seed: 1, themeId: 'dungeon', difficulty: 'normal' }) as any;
+reject('解谜初始已全亮', {
+  ...goodPuzzle,
+  rows: Array.from({ length: goodPuzzle.size }, () => '1'.repeat(goodPuzzle.size)),
+});
+reject('解谜步数上限小于基准解', { ...goodPuzzle, moves: 1, par: 5 });
 const rejectAllOk = rejectTests.every((t) => t.ok);
 
 /* ---------------- 汇总 ---------------- */
@@ -324,8 +447,8 @@ md += `|---|---|---|---|---|---|---|---|---|\n`;
 for (const r of results) {
   md += `| ${r.kind} | ${r.difficulty} | ${r.seeds} | ${r.finished} | ${r.wins} | ${r.losses} | ${r.stuck} | ${r.invalidState} | ${r.reproducible}/${r.reproducibleChecked} |\n`;
 }
-md += `\n## 15 套预置创意配置\n\n`;
-md += `通过 ${presetOk}/15${presetErrors.length ? `，失败：\n${presetErrors.map((e) => `- ${e}`).join('\n')}` : '，全部可解析、可模拟至终局、导入导出一致'}\n\n`;
+md += `\n## ${PRESET_IDEAS.length} 套预置创意配置\n\n`;
+md += `通过 ${presetOk}/${PRESET_IDEAS.length}${presetErrors.length ? `，失败：\n${presetErrors.map((e) => `- ${e}`).join('\n')}` : '，全部可解析、可模拟至终局、导入导出一致'}\n\n`;
 md += `## 非法配置拒绝测试\n\n`;
 md += rejectTests.map((t) => `- ${t.ok ? '✅' : '❌'} ${t.name}`).join('\n');
 md += `\n\n## 失败明细\n\n`;
@@ -337,7 +460,8 @@ md += errs.length
       .join('\n')
   : '无\n';
 
-writeFileSync('TEST_REPORT.md', md);
+mkdirSync('docs/evidence', { recursive: true });
+writeFileSync('docs/evidence/simulate-report.md', md);
 writeFileSync(
   'test-results.json',
   JSON.stringify({ pass, results, presetOk, presetErrors, rejectTests, generatedAt: new Date().toISOString() }, null, 2)

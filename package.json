@@ -2,7 +2,7 @@
   "name": "one-line-arcade",
   "private": true,
   "version": "1.0.0",
-  "description": "一句话游戏机 (One-Line Arcade) — 输入一句创意，生成一款可玩的小游戏",
+  "description": "一句话游戏机 (One-Line Arcade)：写一句话，得到一盒能玩的小游戏",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "simulate": "tsx scripts/simulate.ts",
-    "simulate:report": "tsx scripts/simulate.ts --report",
+    "eval:gen": "tsx scripts/eval-generation.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -21,22 +21,33 @@
     "privacy": "node scripts/privacy-scan.mjs",
     "gate": "npm run privacy && npm run lint && npm run format:check && npm run check:lines && npm run check:arch && npm run typecheck",
     "test:unit": "vitest run --coverage",
-    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=.cache/ms-playwright playwright test",
-    "verify": "npm run gate && npm run test:unit && npm run build && npm run check:bundle && npm run test:e2e",
-    "browser:install": "playwright install chromium"
+    "test:e2e": "playwright test",
+    "browser:install": "playwright install chromium",
+    "licenses": "node scripts/licenses.mjs",
+    "check:variants": "vite-node scripts/rule-signatures.ts",
+    "playbot": "node scripts/playbot.mjs"
   },
   "dependencies": {
+    "boardgame.io": "^0.50.2",
+    "howler": "^2.2.4",
+    "motion": "^15.0.3",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "seedrandom": "^3.0.5",
+    "tracery-grammar": "^2.8.4",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.66.0",
     "@size-limit/file": "^14.3.0",
+    "@types/howler": "^2.2.13",
     "@types/node": "^26.6.6",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "@types/seedrandom": "^3.0.8",
     "@vitejs/plugin-react": "^4.3.1",
     "@vitest/coverage-v8": "^2.1.9",
     "dependency-cruiser": "^18.9.1",
@@ -53,5 +64,17 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "@koa/cors": "^5.0.0",
+    "koa-socket-2": {
+      ".": "^2.0.0",
+      "ws": "^8.18.0"
+    },
+    "socket.io": "^4.8.1",
+    "socket.io-parser": "^4.2.4",
+    "ws": "^8.18.0",
+    "engine.io": "^6.6.4",
+    "cookie": "^0.7.2"
   }
 }

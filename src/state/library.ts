@@ -18,14 +18,33 @@ export function loadLibrary(): LibraryEntry[] {
     if (!raw) return [];
     const arr = JSON.parse(raw) as LibraryEntry[];
     if (!Array.isArray(arr)) return [];
-    return arr.filter((e) => e && e.config && typeof e.id === 'string');
+    return arr.filter(
+      (e) => e && typeof e.id === 'string' && typeof e.savedAt === 'number' && validateGameConfig(e.config).ok
+    );
   } catch {
     return [];
   }
 }
 
+/** 覆盖前先看原内容：有读不出或不再通过校验的部分，就另存一份备份，绝不静默抹掉。 */
+function backupIfLossy() {
+  const raw = localStorage.getItem(KEY);
+  if (!raw) return;
+  let count = -1;
+  try {
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) count = arr.length;
+  } catch {
+    /* 解析失败同样需要备份 */
+  }
+  if (count !== loadLibrary().length) localStorage.setItem(`${KEY}.bak.${Date.now()}`, raw);
+}
+
+export const LIBRARY_LIMIT = 60;
+
 function persist(entries: LibraryEntry[]) {
   try {
+    backupIfLossy();
     localStorage.setItem(KEY, JSON.stringify(entries));
   } catch {
     /* 配额满则忽略 */
@@ -45,8 +64,8 @@ export function saveToLibrary(cfg: GameConfig): LibraryEntry[] {
     config: cfg,
   };
   const next = existing ? entries.map((e) => (e.id === existing.id ? entry : e)) : [entry, ...entries];
-  persist(next.slice(0, 60));
-  return next;
+  persist(next.slice(0, LIBRARY_LIMIT));
+  return next.slice(0, LIBRARY_LIMIT);
 }
 
 export function updateEntryResult(id: string, result: 'win' | 'lose'): LibraryEntry[] {

@@ -1,13 +1,15 @@
 /**
- * 15 套经过验证的创意配置 —— 覆盖 3 种内核、12 个主题、不同难度与特殊机制。
+ * 18 套经过验证的创意配置 —— 覆盖 6 种内核、12 个主题、不同难度与特殊机制。
  * 每条都是「一句话创意」，在运行时经 parseIdea 确定性生成(固定种子)。
  */
+import type { GameKind } from '../schema';
+
 export interface IdeaPreset {
   id: string;
   idea: string;
   seed: number;
   /** 可选覆盖(用于微调预设的确定性结果) */
-  overrides?: { kind?: 'card' | 'build' | 'grid'; difficulty?: 'easy' | 'normal' | 'hard' };
+  overrides?: { kind?: GameKind; difficulty?: 'easy' | 'normal' | 'hard' };
   tag: string;
 }
 
@@ -61,5 +63,26 @@ export const PRESET_IDEAS: IdeaPreset[] = [
     seed: 1115,
     idea: '硬核挑战：潜入深空空间站核心区，困难模式，只许成功。',
     overrides: { difficulty: 'hard' },
+  },
+  {
+    id: 'p16',
+    tag: '节奏·赛博打歌',
+    seed: 1116,
+    idea: '来一场霓虹赛博音游，跟着鼓点打歌，接住所有节拍。',
+    overrides: { difficulty: 'normal' },
+  },
+  {
+    id: 'p17',
+    tag: '解谜·地牢灯阵',
+    seed: 1117,
+    idea: '地牢深处有一座点灯解谜机关灯阵，点亮所有灯才能开门。',
+    overrides: { difficulty: 'normal' },
+  },
+  {
+    id: 'p18',
+    tag: '骰子·运气赌桌',
+    seed: 1118,
+    idea: '在赛博赌坊来一场骰子赌局，掷骰对决，凭运气与判断取胜。',
+    overrides: { difficulty: 'normal' },
   },
 ];

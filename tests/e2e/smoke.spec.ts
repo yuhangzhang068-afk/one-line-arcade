@@ -35,3 +35,17 @@ test.describe('一句话游戏机 冒烟', () => {
     expect(a).toBe(b);
   });
 });
+
+test('打开分享链接后能回到大厅，不被拉回游戏', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('.idea-input', '酒馆里的骰子对决');
+  await page.getByRole('button', { name: /生成游戏/ }).click();
+  await page.getByRole('button', { name: /复制分享链接/ }).click();
+  const url = (await page.locator('.share-card .share-url').innerText()).trim();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await page.locator('.dicegame').waitFor();
+  await page.getByRole('button', { name: /大厅/ }).click();
+  await page.waitForTimeout(500);
+  await expect(page.locator('.idea-input')).toBeVisible();
+});
