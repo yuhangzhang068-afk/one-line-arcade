@@ -5973,3 +5973,56 @@ html .floating-toggles .theme-toggle:hover {
   line-height: 1.25;
   white-space: pre;
 }
+
+/* ===== 一屏可玩：棋盘按窗口高度收放，出牌区的「结束回合」常驻可见 ===== */
+.gridgame canvas {
+  width: auto;
+  height: auto;
+  max-height: max(240px, calc(100vh - 290px));
+}
+
+.cardgame .pile-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 8px 0;
+  background: rgba(20, 44, 34, 0.94);
+}
+
+[data-theme='light'] .cardgame .pile-row {
+  background: rgba(241, 230, 205, 0.96);
+}
+
+@media (max-width: 720px) {
+  .cardgame .enemy-area {
+    min-height: 0;
+    padding: 8px 10px;
+  }
+
+  .gridgame .gridgame-canvas-wrap {
+    padding: 8px 12px;
+  }
+
+  .gridgame canvas {
+    max-height: max(200px, 31vh);
+  }
+
+  .gridgame .grid-legend,
+  .gridgame .grid-help {
+    display: none;
+  }
+
+  .gridgame .grid-dpad {
+    margin-top: 6px;
+  }
+
+  .gridgame .gridgame-side {
+    padding: 8px 12px;
+  }
+
+  /* 任务、体力和道具排在守卫状态前面，首屏可见 */
+  .gridgame .gridgame-side .panel:first-child {
+    order: -2;
+    padding: 10px 12px;
+  }
+}
